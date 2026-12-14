@@ -126,10 +126,13 @@ make api-source/update \
   NMR_API_REPO=../nmr-api-v1 CANDIDATE_API_REVISION="$api_revision"
 ```
 
-The GUI checkout must be clean and its API submodule initialized at the recorded
-pin. Stop any GUI lane mounting these sources with its owning `down` target
-before preparation. The operation imports the selected commit from that local
-checkout and regenerates contracts from the updated submodule. Existing
+GUI files and the Git index must be clean. If the API copy is missing or empty,
+the command announces its initialization with the selected local source and exact
+revision before writing. Git owns the checkout and retains its configured remotes;
+all source transfer uses the selected local checkout. Existing work is preserved.
+Stop any GUI lane mounting these sources with its owning `down` target before
+preparation. The operation imports the selected commit from that local checkout
+and regenerates contracts from the updated submodule. Existing
 worktree and npm-deps locks protect the source switch and generation. It leaves
 the dependency and generated-source changes uncommitted for review. Review and
 commit the preparation, then run GUI validation and signed workflow checks

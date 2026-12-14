@@ -15,7 +15,9 @@ Reopened again at 09:18 UTC on 2026-12-14 at the user's request. The closure
 below describes the preceding iteration. Keep the same criteria and recorded
 assessments while investigating additional concrete operator costs. Fresh
 reviewers again receive source and raw execution evidence, excluding this note.
-Source initialization behavior is awaiting the user's answer before any change.
+The user clarified that setup can be automatic when visible and predictable.
+The update operation now announces local initialization rather than silently
+adding work or requiring another manual setup command. Qualification is ongoing.
 
 Previous iteration result
 -------------------------
@@ -570,3 +572,37 @@ after Ruffer, including cancellation, recursive Make and retargeting. The first
 sandboxed test attempt could not bind its private Unix sockets; rerunning with
 the normal host fixture permission exposed the three intended old-code failures.
 Those environmental failures are not counted as regression proof.
+
+Announced API-copy setup through the existing source owner
+---------------------------------------------------------
+The explicit API update already selects a local checkout and full revision. It
+can therefore initialize a missing API copy as part of that operation, provided
+the action is visible before effects. Preserve the existing worktree/npm leases,
+exact source validation and mounted-source refusal. The notice identifies the
+local source and full revision before Git registration or copying begins.
+
+Git owns the metadata lifecycle. A fresh copy uses a command-scoped URL rewrite
+so its configured remotes stay unchanged, independent object transfer and native
+submodule metadata absorption. A deinitialized copy reuses Git's existing metadata
+without overwriting staged API work. A shallow selected source need not contain
+the old recorded pin when making a fresh copy. One shared file-only protocol
+policy also prevents URL configuration from silently redirecting a local import
+onto a network transport. No clone cache, initialization flag, fallback source,
+new publication protocol or implicit commit is added.
+
+Allow only an unstaged missing gitlink checkout when its API directory is absent
+and no API working checkout exists. Other GUI/index changes, nonempty foreign directories,
+symlinked paths, wrong revisions and active consumers still refuse before writes.
+Keep the recorded GUI index pin unchanged and leave generated/dependency changes
+for review. Failure after registration retries through the same command; failure
+after generation retains the selected source and output for inspection. A real
+clone killed mid-write may leave nonempty partial state that is preserved and
+refused rather than reset automatically. Do not claim the injected pre-clone
+failure proves Git's internal cancellation or arbitrary partial-clone recovery.
+
+Twenty-four disposable native Git cases qualify missing/empty/deinitialized
+copies, visible ordering, canonical remotes, hostile path characters, shallow
+inputs, independent objects, cached staged-work protection, index/foreign-path
+refusal, source mounting, retry and retained failure evidence. The ordinary
+initialized no-op remains. Ruffer was applied to the implementation and fixture.
+No API pin or client artifact is changed in the operator checkout.

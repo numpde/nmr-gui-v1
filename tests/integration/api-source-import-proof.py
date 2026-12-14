@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import importlib.util
+from contextlib import redirect_stdout
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -184,7 +186,40 @@ class ApiSourceTests(unittest.TestCase):
 
         return (candidate, candidate_commit, artifact)
 
-    def update_commands(self, candidate: Path, artifact: Path, *, mounted=False, failure=False, drift=False):
+    def prepare_cold_update(self, *, empty=False, cached=False) -> tuple[Path, str, Path]:
+        prepared = self.prepare_update()
+
+        (self.root / ".gitmodules").write_text(
+            f'[submodule "{source.DEPENDENCY}"]\n'
+            f'\tpath = {source.DEPENDENCY}\n'
+            f'\turl = ssh://unavailable.invalid/API.git\n'
+        )
+
+        self.commit(self.root)
+
+        if cached:
+            self.git(self.api, "remote", "add", "origin", "ssh://unavailable.invalid/API.git")
+            self.git(self.root, "submodule", "init", "--", source.DEPENDENCY)
+            self.git(self.root, "submodule", "absorbgitdirs", "--", source.DEPENDENCY)
+            self.git(self.root, "submodule", "deinit", "--force", "--", source.DEPENDENCY)
+        else:
+            shutil.rmtree(self.api)
+
+        if empty and not self.api.exists():
+            self.api.mkdir()
+
+        return prepared
+
+    def update_commands(
+        self,
+        candidate: Path,
+        artifact: Path,
+        *,
+        mounted=False,
+        failure=False,
+        drift=False,
+        cold=False
+    ):
         calls = []
         real_run = subprocess.run
 
@@ -197,7 +232,11 @@ class ApiSourceTests(unittest.TestCase):
             calls.append(target)
 
             if target == "guard-api-contract-unmounted":
-                self.assertEqual(self.initial, self.git(self.api, "rev-parse", "HEAD"))
+                if cold:
+                    self.assertFalse((self.api / ".git").exists())
+                else:
+                    self.assertEqual(self.initial, self.git(self.api, "rev-parse", "HEAD"))
+
                 self.assertEqual("old API contract", artifact.read_text())
 
                 if mounted:
@@ -221,6 +260,246 @@ class ApiSourceTests(unittest.TestCase):
             return subprocess.CompletedProcess(command, 0)
 
         return (calls, patch.object(source.subprocess, "run", side_effect=run))
+
+    def test_cold_update_announces_local_source_before_writes_and_preserves_git_owners(self):
+        (candidate, candidate_commit, artifact) = self.prepare_cold_update()
+        (calls, commands) = self.update_commands(candidate, artifact, cold=True)
+        announcement = io.StringIO()
+        original_git = source.git
+
+        def announced_git(repository, *arguments):
+            if arguments[:2] == ("submodule", "init"):
+                self.assertIn("Initializing", announcement.getvalue())
+                self.assertIn(str(candidate.resolve()), announcement.getvalue())
+                self.assertIn(candidate_commit, announcement.getvalue())
+
+            return original_git(repository, *arguments)
+
+        with commands, redirect_stdout(announcement), patch.object(source, "git", side_effect=announced_git):
+            source.update(self.root, candidate, candidate_commit)
+
+        self.assertEqual(["guard-api-contract-unmounted", "_api-contract/generate"], calls)
+        self.assertEqual(candidate_commit, self.git(self.api, "rev-parse", "HEAD"))
+        self.assertEqual(self.initial, source.staged_pin(self.root))
+        self.assertEqual("new API contract", artifact.read_text())
+        self.assertTrue((self.api / ".git").is_file())
+        self.assertEqual("ssh://unavailable.invalid/API.git", self.git(self.api, "remote", "get-url", "origin"))
+
+        self.assertEqual(
+            "ssh://unavailable.invalid/API.git",
+            self.git(self.root, "config", "--get", f"submodule.{source.DEPENDENCY}.url"),
+        )
+
+        shutil.rmtree(candidate)
+        self.assertEqual("new API contract", (self.api / "source.txt").read_text())
+        self.assertEqual(candidate_commit, self.git(self.api, "rev-parse", "HEAD"))
+
+    def test_empty_uninitialized_copy_at_current_pin_is_materialized_and_generated(self):
+        (candidate, _, artifact) = self.prepare_cold_update(empty=True)
+
+        self.git(candidate, "checkout", "--quiet", "--detach", self.initial)
+        (calls, commands) = self.update_commands(candidate, artifact, cold=True)
+
+        with commands:
+            source.update(self.root, candidate, self.initial)
+
+        self.assertEqual(["guard-api-contract-unmounted", "_api-contract/generate"], calls)
+        self.assertEqual(self.initial, source.select(self.root))
+        self.assertEqual("API source", artifact.read_text())
+
+    def test_cold_update_needs_only_the_candidate_objects_in_a_shallow_local_source(self):
+        (candidate, candidate_commit, artifact) = self.prepare_cold_update()
+        shallow_directory = tempfile.TemporaryDirectory(prefix="shallow API source ")
+
+        self.addCleanup(shallow_directory.cleanup)
+        shallow = Path(shallow_directory.name)
+
+        self.git(self.root, "clone", "--quiet", "--depth", "1", "--", candidate.as_uri(), str(shallow))
+
+        with self.assertRaises(ValueError):
+            source.resolve_commit(shallow, self.initial)
+
+        (_, commands) = self.update_commands(shallow, artifact, cold=True)
+
+        with commands:
+            source.update(self.root, shallow, candidate_commit)
+
+        self.assertEqual(candidate_commit, source.resolve_commit(self.api, "HEAD"))
+        self.assertEqual("new API contract", artifact.read_text())
+
+    def test_local_import_cannot_be_redirected_to_a_network_transport(self):
+        (candidate, candidate_commit, artifact) = self.prepare_update()
+
+        self.git(self.api, "config", "url.ssh://unavailable.invalid/API.git.insteadOf", str(candidate.resolve()))
+        (_, commands) = self.update_commands(candidate, artifact)
+
+        with commands, self.assertRaisesRegex(ValueError, "transport.*not allowed"):
+            source.update(self.root, candidate, candidate_commit)
+
+        self.assertEqual(self.initial, source.resolve_commit(self.api, "HEAD"))
+        self.assertEqual(self.initial, source.staged_pin(self.root))
+        self.assertEqual("old API contract", artifact.read_text())
+
+    def test_cold_update_preserves_nonempty_uninitialized_work(self):
+        (candidate, candidate_commit, artifact) = self.prepare_cold_update(empty=True)
+        foreign = self.api / "retained-work.txt"
+
+        foreign.write_text("work owned elsewhere")
+        (calls, commands) = self.update_commands(candidate, artifact, cold=True)
+
+        with commands, self.assertRaises(ValueError):
+            source.update(self.root, candidate, candidate_commit)
+
+        self.assertEqual([], calls)
+        self.assertEqual("work owned elsewhere", foreign.read_text())
+        self.assertEqual("old API contract", artifact.read_text())
+        self.assertFalse((self.root / ".git/modules").exists())
+
+    def test_cold_update_refuses_a_mounted_source_before_registering_or_copying(self):
+        (candidate, candidate_commit, artifact) = self.prepare_cold_update()
+        (calls, commands) = self.update_commands(candidate, artifact, mounted=True, cold=True)
+
+        with commands, self.assertRaises(subprocess.CalledProcessError):
+            source.update(self.root, candidate, candidate_commit)
+
+        self.assertEqual(["guard-api-contract-unmounted"], calls)
+        self.assertFalse(self.api.exists())
+        self.assertFalse((self.root / ".git/modules").exists())
+        self.assertEqual("old API contract", artifact.read_text())
+
+    def test_failure_after_registration_allows_the_same_cold_update_to_retry(self):
+        (candidate, candidate_commit, artifact) = self.prepare_cold_update()
+        (calls, commands) = self.update_commands(candidate, artifact, cold=True)
+        original_status = self.git(self.root, "status", "--porcelain")
+        original_git = source.git
+
+        def failed_clone(repository, *arguments):
+            if "clone" in arguments:
+                raise OSError("Fixture local clone could not start")
+
+            return original_git(repository, *arguments)
+
+        with commands, patch.object(source, "git", side_effect=failed_clone), self.assertRaises(OSError):
+            source.update(self.root, candidate, candidate_commit)
+
+        self.assertFalse(self.api.exists())
+        self.assertEqual(original_status, self.git(self.root, "status", "--porcelain"))
+        (_, retry_commands) = self.update_commands(candidate, artifact, cold=True)
+
+        with retry_commands:
+            source.update(self.root, candidate, candidate_commit)
+
+        self.assertEqual(candidate_commit, source.resolve_commit(self.api, "HEAD"))
+        self.assertEqual("new API contract", artifact.read_text())
+
+    def test_missing_copy_does_not_admit_other_gui_or_index_changes(self):
+        (candidate, candidate_commit, artifact) = self.prepare_cold_update()
+        (calls, commands) = self.update_commands(candidate, artifact, cold=True)
+
+        with commands:
+            unrelated = self.root / "unrelated-work.txt"
+
+            unrelated.write_text("uncommitted work")
+
+            with self.assertRaisesRegex(ValueError, "uncommitted GUI changes"):
+                source.update(self.root, candidate, candidate_commit)
+
+            unrelated.unlink()
+
+            self.pin(candidate_commit)
+
+            with self.assertRaisesRegex(ValueError, "uncommitted GUI changes"):
+                source.update(self.root, candidate, candidate_commit)
+
+            self.git(self.root, "update-index", "--force-remove", source.DEPENDENCY)
+
+            with self.assertRaisesRegex(ValueError, "uncommitted GUI changes"):
+                source.update(self.root, candidate, candidate_commit)
+
+            self.pin(self.initial)
+
+            self.api.symlink_to(candidate, target_is_directory=True)
+
+            with self.assertRaises(ValueError):
+                source.update(self.root, candidate, candidate_commit)
+
+            self.assertTrue(self.api.is_symlink())
+            self.api.unlink()
+            self.api.parent.rmdir()
+            self.api.parent.symlink_to(candidate.parent, target_is_directory=True)
+
+            with self.assertRaises(ValueError):
+                source.update(self.root, candidate, candidate_commit)
+
+            self.assertTrue(self.api.parent.is_symlink())
+
+        self.assertEqual([], calls)
+        self.assertEqual(self.initial, source.staged_pin(self.root))
+        self.assertEqual("new API contract", (candidate / "source.txt").read_text())
+        self.assertEqual("old API contract", artifact.read_text())
+        self.assertFalse((self.root / ".git/modules").exists())
+
+    def test_cold_generation_failure_retains_the_selected_copy_and_generated_evidence(self):
+        (candidate, candidate_commit, artifact) = self.prepare_cold_update()
+        (_, commands) = self.update_commands(candidate, artifact, cold=True, failure=True)
+
+        with commands, self.assertRaises(subprocess.CalledProcessError):
+            source.update(self.root, candidate, candidate_commit)
+
+        self.assertEqual(candidate_commit, source.resolve_commit(self.api, "HEAD"))
+        self.assertEqual("new API contract", artifact.read_text())
+        self.assertEqual(self.initial, source.staged_pin(self.root))
+        self.assertEqual("ssh://unavailable.invalid/API.git", self.git(self.api, "remote", "get-url", "origin"))
+
+    def test_deinitialized_copy_reuses_git_metadata_before_importing_the_candidate(self):
+        (candidate, candidate_commit, artifact) = self.prepare_cold_update(cached=True)
+        (_, commands) = self.update_commands(candidate, artifact, cold=True)
+
+        with commands:
+            source.update(self.root, candidate, candidate_commit)
+
+        self.assertEqual(candidate_commit, source.resolve_commit(self.api, "HEAD"))
+        self.assertTrue((self.api / ".git").is_file())
+        self.assertEqual(self.initial, source.staged_pin(self.root))
+        self.assertEqual("new API contract", artifact.read_text())
+        self.assertEqual("ssh://unavailable.invalid/API.git", self.git(self.api, "remote", "get-url", "origin"))
+
+    def test_deinitialized_copy_preserves_uncommitted_staged_api_work(self):
+        (candidate, candidate_commit, artifact) = self.prepare_cold_update(cached=True)
+        cached_git = self.root / self.git(self.root, "rev-parse", "--git-path", f"modules/{source.DEPENDENCY}")
+
+        staged_blob = self.git(
+            self.root,
+            f"--git-dir={cached_git}",
+            "hash-object",
+            "-w",
+            "--stdin",
+            input="uncommitted API work"
+        )
+
+        self.git(
+            self.root,
+            f"--git-dir={cached_git}",
+            "update-index",
+            "--cacheinfo",
+            f"100644,{staged_blob},source.txt"
+        )
+
+        staged_before = self.git(self.root, f"--git-dir={cached_git}", "diff", "--cached", "--raw", "HEAD")
+        (calls, commands) = self.update_commands(candidate, artifact, cold=True)
+
+        with commands, self.assertRaisesRegex(ValueError, "staged changes"):
+            source.update(self.root, candidate, candidate_commit)
+
+        self.assertEqual(["guard-api-contract-unmounted"], calls)
+        self.assertFalse((self.api / ".git").exists())
+
+        self.assertEqual(
+            staged_before,
+            self.git(self.root, f"--git-dir={cached_git}", "diff", "--cached", "--raw", "HEAD")
+        )
+
+        self.assertEqual("old API contract", artifact.read_text())
 
     def test_update_uses_exact_local_commit_before_generation_and_leaves_reviewable_changes(self):
         (candidate, candidate_commit, artifact) = self.prepare_update()

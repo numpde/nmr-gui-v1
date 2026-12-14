@@ -10,6 +10,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 DEPENDENCY = "upstream/nmr-api"
+LOCAL_SOURCE_PROTOCOL = ("-c", "protocol.allow=never", "-c", "protocol.file.allow=always")
 
 
 def git(repository: Path, *arguments: str) -> bytes:
@@ -83,12 +84,30 @@ def update(gui_root: Path, source_repository: Path, candidate_revision: str) -> 
 
     clean_checkout(source_repository, api_commit)
 
-    if git(gui_root, "status", "--porcelain", "--untracked-files=all"):
+    api_dependency = gui_root / DEPENDENCY
+
+    if api_dependency.parent.is_symlink() or api_dependency.is_symlink():
+        raise ValueError(f"API dependency path must not be symlinked: {api_dependency}.")
+
+    initialize_dependency = not (api_dependency / ".git").exists()
+    gui_changes = git(gui_root, "status", "--porcelain", "--untracked-files=all", "-z").split(b"\0")
+
+    if initialize_dependency and not api_dependency.exists():
+        # Only the absent checkout is allowed; staged gitlink edits remain dirt.
+        gui_changes = [entry for entry in gui_changes if entry != (b" D " + DEPENDENCY.encode())]
+
+    if any(gui_changes):
         raise ValueError(f"Cannot prepare an API update because {gui_root=} has uncommitted GUI changes.")
 
-    previous_pin = select(gui_root)
+    previous_pin = staged_pin(gui_root)
 
-    if previous_pin == api_commit:
+    if initialize_dependency:
+        if api_dependency.exists() and (not api_dependency.is_dir() or any(api_dependency.iterdir())):
+            raise ValueError(f"API initialization requires a missing or empty directory: {api_dependency}. Existing files were preserved.")
+    else:
+        clean_checkout(api_dependency, previous_pin)
+
+    if (not initialize_dependency) and (previous_pin == api_commit):
         print(f"GUI already pins API {api_commit}.")
 
         return
@@ -110,19 +129,62 @@ def update(gui_root: Path, source_repository: Path, candidate_revision: str) -> 
         subprocess.run(["make", "--no-print-directory", make_target], cwd=gui_root, env=command_environment, check=True)
 
     run_make("guard-api-contract-unmounted")
-    api_dependency = gui_root / DEPENDENCY
-
-    git(
-        api_dependency,
-        "fetch",
-        "--no-tags",
-        "--no-recurse-submodules",
-        "--",
-        str(source_repository.resolve()),
-        api_commit,
-    )
 
     try:
+        if initialize_dependency:
+            print(
+                f"Initializing the missing GUI API copy from {source_repository.resolve()} at {api_commit}. "
+                f"Source transfer stays local. Configured Git remotes will be preserved.",
+                flush=True,
+            )
+
+            git(gui_root, "submodule", "init", "--", DEPENDENCY)
+            module_url = git(gui_root, "config", "--get", f"submodule.{DEPENDENCY}.url").decode().strip()
+            cached_git = gui_root / git(gui_root, "rev-parse", "--git-path", f"modules/{DEPENDENCY}").decode().strip()
+
+            if cached_git.exists():
+                if git(gui_root, f"--git-dir={cached_git}", "diff", "--cached", "--name-only", "HEAD", "--"):
+                    raise ValueError(f"Cached API source has staged changes at {cached_git}. Existing work was preserved.")
+
+                git(
+                    gui_root,
+                    *LOCAL_SOURCE_PROTOCOL,
+                    "submodule",
+                    "update",
+                    "--init",
+                    "--no-fetch",
+                    "--",
+                    DEPENDENCY,
+                )
+            else:
+                # Rewrite this transfer only, preserving the registered remotes.
+                git(
+                    gui_root,
+                    *LOCAL_SOURCE_PROTOCOL,
+                    "-c",
+                    f"url.{source_repository.resolve().as_uri()}.insteadOf={module_url}",
+                    "clone",
+                    "--no-hardlinks",
+                    "--no-checkout",
+                    "--no-recurse-submodules",
+                    "--",
+                    module_url,
+                    DEPENDENCY,
+                )
+
+                git(gui_root, "submodule", "absorbgitdirs", "--", DEPENDENCY)
+
+        git(
+            api_dependency,
+            *LOCAL_SOURCE_PROTOCOL,
+            "fetch",
+            "--no-tags",
+            "--no-recurse-submodules",
+            "--",
+            str(source_repository.resolve()),
+            api_commit,
+        )
+
         git(api_dependency, "checkout", "--detach", api_commit)
         run_make("_api-contract/generate")
         clean_checkout(api_dependency, api_commit)
