@@ -386,3 +386,9 @@ do not add a proof framework or claim direct native failed-npm coverage.
 The selected maintained gate passes 61 repository cases, 118 Python policy
 cases and host/Compose preflights. Independent exact-diff review found no loss
 of mutation admission, primary failure, retained evidence or builder uncertainty.
+
+The operator reviewer also found wording that could suggest host tools needed a
+separate preparation step. Clarify that topology preparation already includes
+them, while the standalone command prepares only those tools. This changes no
+workflow or acquisition behavior. The exact README diff passed independent
+review; no prose test or extra preparation alias is introduced.

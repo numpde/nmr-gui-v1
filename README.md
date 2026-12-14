@@ -45,8 +45,9 @@ production operation use the edge integration described by `make help`.
 ## Local tooling state
 
 Keep local tools, review captures and retained diagnostics under the ignored
-`./tmp/` directory. Host tools use `tmp/host-tools`, prepared explicitly with
-`make host-tools/prepare`. Runtime supervisors use `tmp/runtime-stops`.
+`./tmp/` directory. Host tools use `tmp/host-tools` and are included in topology
+preparation. The standalone `make host-tools/prepare` command prepares only those
+tools. Runtime supervisors use `tmp/runtime-stops`.
 Ordinary builds exclude this directory from their Docker context.
 
 Each review or diagnostic command must own its run directory under `tmp/`,
