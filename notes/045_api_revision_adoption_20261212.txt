@@ -1,6 +1,9 @@
 API revision adoption
 =======================
 
+Historical qualification record. Current operator instructions and the
+GUI-owned source-update command are documented in README.md.
+
 Adopt API e23f9c33ba0193b130b116d19279a38a2d7129f7 from the previous
 1b60de166f177a4500d34e7ddaec835716fe70fa pin. The API commits were published
 by fast-forward and the remote main SHA verified. Its source tree is unchanged.
@@ -79,12 +82,6 @@ container name and helper label matched no engine objects. That task-owned
 workspace was removed; this is source-based cleanup of a pre-dispatch import
 failure, not a claim that the old coordinator returned a retirement proof.
 
-For future pin updates, prefer one GUI-owned scheduled/manual GitHub workflow
-that selects the published API revision, regenerates through the existing Make
-target and opens or refreshes one PR containing both the pin and generated
-artifacts. Existing CI, including signed-job qualification, remains the acceptance
-boundary. Dispatch CI explicitly for the update branch when using GITHUB_TOKEN;
-GitHub's token-originated PR rules otherwise require workflow approval. Auto-merge
-is currently disabled in this repository. Automatic merging should require the
-validation checks. This is a recommendation; no updater or merge setting was
-installed as part of the present adoption.
+Future adoption uses the GUI-owned source-update command with an exact selected
+local API revision. The README owns the current procedure. No scheduled updater
+or merge setting was installed as part of this historical adoption.
