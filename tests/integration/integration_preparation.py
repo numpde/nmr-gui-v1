@@ -136,6 +136,21 @@ class IntegrationPreparationTests(unittest.TestCase):
         self.assertNotEqual(0, result.returncode)
         self.assertEqual([], self.acquisitions())
 
+    def test_readiness_requires_the_same_prepared_dependency_as_startup(self):
+        for topology in ("dev-local", "dev", "web"):
+            for label in (None, "stale", "f" * 64):
+                with self.subTest(topology=topology, label=label):
+                    self.write_state(images=[NODE, PYTHON, NGINX], calls=[], host_ready=True, npm_label=label)
+                    result = self.run_make("guard-integration-npm-deps-inputs", f"NMR_TOPOLOGY={topology}")
+
+                    if label == ("f" * 64):
+                        self.assertEqual(0, result.returncode, result.stderr)
+                    else:
+                        self.assertNotEqual(0, result.returncode)
+                        self.assertIn(f"integration/{topology}/prepare", result.stderr)
+
+                    self.assertEqual([], self.acquisitions())
+
     def test_dependency_receipt_failure_cannot_authorize_a_rebuild(self):
         self.write_state(images=[NODE, PYTHON], calls=[], host_ready=True, npm_label="f" * 64, receipt_failure=True)
         result = self.run_make("integration/dev-local/prepare")

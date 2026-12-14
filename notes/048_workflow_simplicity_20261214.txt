@@ -1,0 +1,60 @@
+GUI workflow simplicity pass
+===========================
+
+Scope and budget
+----------------
+Two-hour pass, 05:10-07:10 UTC on 2026-12-14. Work in the main GUI checkout.
+Coordinate with peers at roughly fifteen-minute intervals. Preserve scientific
+values, identifiers, credentials, data, selected source and engine identity.
+Discuss new visible behavior before implementing it. Commit coherent validated
+slices. Keep operational scratch ignored and remove it through its owner.
+
+Acceptance criteria
+-------------------
+1. Routine operations use one maintained entrypoint without repeated choices
+   or manual prerequisite hunting. Different authority grants remain explicit.
+2. Each dependency, cache, check and cleanup action has one owner. Callers
+   delegate rather than copying its rules or facts.
+3. Prefer fewer branches, settings, persistent states and special cases.
+   Additional machinery must remove more complexity than it adds.
+4. Failures identify the operation, cause and next supported command. Retrying
+   reuses valid work without concealing uncertainty or repeating mutations.
+5. Disposable resources retire automatically on success and interruption.
+   Uncertain cleanup preserves evidence and provides actionable recovery.
+6. General behavioral tests exercise maintained entrypoints for cold, warm,
+   partial, failed and interrupted execution where the claim requires them.
+7. Future changes belong in one obvious place with proportionate validation.
+
+Measure operator commands, decisions, configuration inputs, ownership rules,
+branches and retained states before and after. Scores are not evidence. A
+successful path does not subsume rejection, interruption or cleanup proof.
+
+Baseline finding: dependency readiness
+--------------------------------------
+Integration readiness still accepts a missing or stale npm image when its base
+images exist. This belonged to the retired startup-acquisition behavior. Startup
+now requires the prepared image, so check and up disagree and a missing input
+can surface after a coordinator has started other deployment work.
+The existing REQUIRE_NPM_DEPS_IMAGE consumer already owns the prepared-image
+rule and recovery instruction. Test the disagreement before deleting the old
+can-build rule. Preserve read-only checks and acquisition-free startup.
+
+Slice 1: one dependency-readiness authority
+------------------------------------------
+The new regression first failed for missing and stale images in all three
+topologies: readiness returned success despite startup requiring preparation.
+Replace the obsolete can-build branch with the same prepared-image requirement
+that startup already uses. Fingerprint admission also already rejects a missing
+package lock before the removed file-presence branch could run.
+
+Before/after: production code is eight lines smaller. Two local rules (package
+lock presence and can-build base-image availability) are removed in favor of
+their existing owners. No new setting, branch, retained state or steady-state
+operator command is introduced. Missing prerequisites surface at readiness,
+before a coordinator begins deployment effects. Prepared inputs remain accepted.
+
+All nine preparation cases pass, including the missing/stale/ready matrix for
+each topology without acquisition. The complete maintained repository lane
+passes 191 cases in 14 files, 111 Python policy cases and its host/Compose
+preflights. Ruffer syntax validation passes. Independent review confirms no
+resource, engine, secret or package-lock admission obligation was lost.

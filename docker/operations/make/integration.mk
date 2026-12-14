@@ -23,16 +23,8 @@ _integration/dev-local/prepare _integration/dev/prepare _integration/web/prepare
 	@$(MAKE) --no-print-directory docker/base-images/prepare DOCKER_BASE_IMAGES="$(INTEGRATION_PREPARE_IMAGES)"
 	@$(MAKE) --no-print-directory npm-deps/image/ensure-built-from-package-lock
 
-guard-integration-npm-deps-inputs:
-	@$(MAKE) --no-print-directory guard-npm-deps-build-fingerprint-valid
-	@test -f app/package-lock.json || { \
-		printf '%s\n' 'Missing app/package-lock.json; cannot build the GUI dependency image.' >&2; \
-		exit 2; \
-	}; \
-	$(call READ_NPM_DEPS_IMAGE_LABEL,) \
-	if [ "$$label" != "$(NPM_DEPS_BUILD_FINGERPRINT)" ]; then \
-		$(MAKE) --no-print-directory guard-docker-base-images/npm-deps-present; \
-	fi
+guard-integration-npm-deps-inputs: guard-npm-deps-build-fingerprint-valid
+	@$(call REQUIRE_NPM_DEPS_IMAGE,integration/$${NMR_TOPOLOGY}/prepare)
 
 guard-integration-web-deployment-inputs: guard-integration-npm-deps-inputs
 	@dirty="$$(git status --porcelain --untracked-files=all)"; \
