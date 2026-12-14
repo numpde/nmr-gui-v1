@@ -151,6 +151,10 @@ cleanup() {
   if DOCKER_CONTEXT="$context" docker network inspect "$network" >/dev/null 2>&1; then
     cleanup_status=1
   fi
+  if [ -d "$rehearsal_workspace/oneoffs" ] && \
+    { ! receipts="$(find "$rehearsal_workspace/oneoffs" -mindepth 1 -print -quit)" || [ -n "$receipts" ]; }; then
+    cleanup_status=1
+  fi
   if [ "$cleanup_status" -eq 0 ] && [ -n "$rehearsal_workspace" ]; then
     rm -rf "$rehearsal_workspace" || cleanup_status=1
   fi
@@ -292,6 +296,18 @@ current_npm_deps_image="$(DOCKER_CONTEXT="$context" \
   docker inspect --format '{{.Config.Image}}' "$dev_container")"
 run_make integration/dev/down
 run_make integration/dev/down
+
+# Docker may remove a successful --rm container before its owner inspects it.
+# The acknowledged ID must prove absent, retire its receipt and preserve zero.
+mkdir "$rehearsal_workspace/oneoffs"
+TMPDIR="$rehearsal_workspace/oneoffs" DOCKER_CONTEXT="$context" \
+  bash docker/operations/run-owned-container.sh \
+    --rm --pull never --network none --read-only --cap-drop ALL \
+    --security-opt no-new-privileges:true --pids-limit 32 --memory 64m --cpus 0.5 \
+    --entrypoint node "$fixture_image" --eval 'process.exit(0)'
+test -d "$rehearsal_workspace/oneoffs"
+receipts="$(find "$rehearsal_workspace/oneoffs" -mindepth 1 -print -quit)"
+test -z "$receipts"
 
 fixture_digest_line="$(printf '%s' "obsolete-npm-deps-$repo_root-$suffix" | sha256sum)"
 obsolete_fingerprint="1${fixture_digest_line%% *}"

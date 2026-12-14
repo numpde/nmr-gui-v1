@@ -707,3 +707,66 @@ not empty-engine preparation, full-stack readiness or scientific-value proof.
 The current serial all-owner native rehearsal remains pending with the edge
 owner; keep GUI Docker/Ruffer workers paused while it runs. Raw source-owner
 evidence is temporarily in tmp/api-cold-owner.qok1ccrq for the fresh reviewers.
+
+Fresh panel and serial native qualification, in progress
+-------------------------------------------------------
+The fresh recovery reviewer provisionally scores criteria 2/4/5/6 at 9/8/8/6.
+No source counterexample is identified for 2 or 4. The main stated limit is that
+the maintained preparation matrix uses controlled Docker leaves, while current
+real-engine preparation has not reached GUI success. Preserve that judgment.
+Ask which unproved failure belongs to the changed GUI owner rather than assuming
+every coordinator matrix row must be repeated inside real Docker. The original
+criterion requires meaningful tests at the responsible boundary, not another
+full-stack framework. Final adjudication and assessment remain pending.
+
+On the requested deduction audit, the reviewer corrects criterion 4 from 8 to 9:
+there is no observed reporting/recovery defect, and missing native breadth must
+not be charged twice. They also revise criterion 6 from 6 to 7 because the fixed
+criterion does not demand mirroring every controlled case inside Docker. The
+current provisional sequence for 2/4/5/6 is 9/9/8/7. The new exact-ID case and
+the pending successful public GUI preparation remain named proof limits. Do not
+turn an absence of discovered defects into a maximum score.
+
+At cf8ef2da the peer reruns the actual public GUI-only wizard with PREPARE=1 on
+an existing engine whose foreign networks exhaust its address pool.
+The proxy image builds first; its separate startup then refuses network
+creation before an npm one-off is allocated. The operation fails with the
+native pool cause, named owner and same-command recovery. No deployment stage
+starts. Before/after containers, networks, volumes and sources are unchanged;
+the proxy cache image identity changes as declared preparation work. No
+unconfirmed one-off or retained-build-workspace diagnostic occurs. The older
+unresolved create receipt and inputs remain untouched, not silently retired.
+
+The serial all-owner rehearsal on an idle existing engine first stops
+at API preparation on a registry transfer EOF. The same public command reuses
+completed edge work and acquires Postgres on retry, then a second registry EOF
+stops the Python image transfer. Neither attempt reaches GUI preparation or
+deployment, so neither is GUI success proof. Do not copy signed registry query
+strings into this note. Native details stay with the edge owner's temporary
+rehearsal evidence and its lifecycle owner.
+
+The maintained real-engine runtime rehearsal gains a small direct --rm case
+using its already selected local image. Successful cleanup must confirm the
+acknowledged ID is absent and leave an existing empty private receipt directory.
+Retain the rehearsal workspace when receipts remain or cannot be read. A review
+catches that test -z with an inline find could hide query failure; require the
+directory and a status-checked assignment before the empty assertion. Syntax
+and all six host rehearsal-preflight cases pass; two read-only audits find no
+remaining safety blocker. Native execution is pending the peer's quiet release.
+
+After the peer releases its native window, execute the exact new maintained
+scenario block against the prepared, digest-pinned local Node image, using the
+explicitly selected local context. The pre-repair one-off owner exits 2
+and retains its acknowledged-ID receipt after Docker auto-removes the container.
+The current owner exits zero and leaves the required receipt directory empty.
+An independent successful filtered-ID query proves the old fixture object absent
+before releasing its retained test files. Both fixture workspaces retire; no
+image is pulled, network created or application runtime changed. Native result
+and current source hashes are in tmp/oneoff-maintained-jybwhuyb for review.
+This executes the maintained case, not the entire runtime rehearsal; keep that
+limit explicit. No new test mode, runner, framework or production code is added.
+The same independent reviewer inspects these artifacts and revises criterion 5
+from 8 to 9 and criterion 6 from 7 to 8. Scores for 2/4/5/6 are now 9/9/9/8.
+They retain the remaining limitation on successful native GUI preparation.
+The reviewer subsequently makes the criterion 6 increase conditional on the
+pending direct GUI preparation/retry evidence; without it their score stays 7.
