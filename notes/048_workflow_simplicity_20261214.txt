@@ -19,9 +19,11 @@ The user clarified that setup can be automatic when visible and predictable.
 The update operation now announces local initialization rather than silently
 adding work or requiring another manual setup command. GUI-owner qualification
 is complete at production cf8ef2da plus the durable native regression b44bd1dc.
-Fresh individual scores are 9/9/9/9/9/8/9, so the requested bar is not met.
-The peer's full-stack rehearsal remains pending; no maximum score, production
-readiness or deployment is inferred from successful owner-level preparation.
+Fresh individual scores are 8/9/9/9/9/8/9 after the later startup failure, so the
+requested bar is not met. Preserve the earlier 9/9/9/9/9/8/9 owner-level result.
+The peer's final full-stack rehearsal passes preparation and admission, then
+fails GUI startup with Vite EMFILE while creating a file watch. Readiness remains
+unproved; no maximum score or production deployment is inferred from the run.
 
 Previous iteration result
 -------------------------
@@ -844,3 +846,55 @@ historical references, not retained artifacts. This note preserves the material
 outcomes, unfavorable evidence, score changes and proof limits. Reusable caches,
 peer-held native evidence and genuinely uncertain resources remain with their
 owners. No generic sweep, foreign cleanup or manual user cleanup is required.
+
+Later full-stack result: admission passes, GUI startup fails
+-----------------------------------------------------------
+The peer's next public all-owner run uses clean edge cb95f845, API 5882edd0 and
+GUI cf8ef2da. All dependency preparation, port/integration checks and local TLS
+configuration pass. Edge startup and API startup complete, with the API services
+healthy. The subsequent GUI startup fails: Vite reports EMFILE while creating
+a watch for src/features/providers/render.ts. The public wizard exits 2 and
+does not attempt final routed verification. It reports the GUI owner/target,
+native service cause, completed earlier stages and readiness not proved.
+
+This run occurs serially on an existing engine without concurrent owned Ruffer
+or checker work or another daemon. Do not dismiss it as the earlier tool-worker
+overlap. EMFILE alone does not distinguish a per-process descriptor ceiling
+from a shared watch-instance quota; the edge owner is investigating pressure
+read-only. No polling workaround, host-limit change or foreign-process kill is
+introduced. The normal application engine's fourteen lifecycle records compare
+identical before and after the attempt. Source HEAD/status remain unchanged.
+
+The stronger result closes successful post-preparation API/GUI admission and
+API startup proof, while GUI readiness remains unproved. Operation-owned fixture
+retirement initially remains with the edge owner; the later receipt is recorded
+below. Fresh reviewers receive the peer-owned result and snapshots for the
+affected assessments. The GUI pin, client and executable source do not change.
+
+The operator critic independently verifies the final source identities, pass/
+failure stage sequence and unchanged normal-runtime lifecycle. They revise
+criterion 1 from 9 to 8 because the real public workflow does not reach GUI
+readiness. Criteria 3 and 7 remain 9. The after-attempt fixture has the intended
+partial stack resources, so neither this note nor the panel declares cleanup
+complete before its owner finishes. No specific kernel quota or GUI source
+defect is inferred from the file-watch error alone.
+The recovery critic keeps criteria 2/4/5/6 at 9/9/9/8. The integrated run
+strengthens preparation/admission and causal failure evidence, but proves
+neither successful GUI startup nor failed-start recovery. The exited GUI
+service and healthy API/edge services are named stage outputs, not evidence
+of an unknown one-off leak. Preserve them until the operation owner invokes
+their teardown; do not add automatic rollback of persistent deployment state.
+
+The later explicit fixture retirement completes through GUI/API named
+integration teardown and edge withdrawal, all exit zero. The coordinator also
+retires only its two newly created empty edge networks after matching immutable
+IDs, expected ownership labels and no attachments. The selected fixture engine
+returns to zero containers, three built-in networks and zero volumes; reusable
+image caches remain. Its fourteen normal-runtime lifecycle records match the
+before-run snapshot exactly, and all three source checkouts remain clean at
+the same heads. The older genuinely uncertain resources on the other engine
+are untouched. This closes fixture retirement, not GUI readiness or recovery.
+No host setting, polling behavior, foreign process or live deployment changes.
+The recovery critic independently verifies the retirement receipt and keeps
+criterion 5 at 9, with its pending-resource caveat resolved. Criteria 2/4/6 stay
+9/9/8. Final current scores are 8/9/9/9/9/8/9, and the requested bar is unmet.
