@@ -416,3 +416,19 @@ cause was therefore not established. Separately the edge owner reproduced
 EMFILE in a real isolated Vite startup. These observations expose shared host
 resource pressure; neither justifies changing global limits, killing unrelated
 processes or adding a polling fallback. Serialize further native qualification.
+
+Startup failure output now belongs to one shared integration startup macro for
+dev-local, dev and web. Preserve the existing up arguments and selected Compose
+environment; on failure read only the selected service's latest 100 lines since
+this operation began, before existing disposal. Preserve the original up status
+even if the log query fails. Success reads no logs. Root Make already uses
+errexit, so the earlier reviewer concern about a later status command masking
+up failure was rejected and withdrawn; this fixes missing diagnostics only.
+
+The existing real-recipe shell fixture passes dev/web success, startup failure
+and unavailable logs, asserting the selected flags, bounded query, stderr,
+original failure and no continuation. Independent exact-diff audit found no
+blocker. Logs are not wholly sanitized: recent Nginx request paths/query IDs can
+appear. The diagnostic does not dump environment/configuration, and the inspected
+access-log format excludes Authorization headers. No recovery mode, retry loop,
+new state, host requirement or readiness authority is introduced.

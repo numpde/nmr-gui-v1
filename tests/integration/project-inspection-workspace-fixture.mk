@@ -18,6 +18,13 @@ test-integration-status \
 test-project-down \
 test-project-retired: export PATH := $(FAKE_BIN):$(PATH)
 
+.PHONY: test-integration-startup
+test-integration-startup: export PATH := $(FAKE_BIN):$(PATH)
+
+test-integration-startup:
+	@$(call START_INTEGRATION_SERVICE,docker compose,$(TEST_SERVICE)); \
+	printf '%s\n' complete > "$$STARTUP_FINISHED"
+
 test-integration-admission:
 	$(call CHECK_INTEGRATION_ADMISSION,test-project,docker compose,test-project,dev,test-alias,dev-local)
 

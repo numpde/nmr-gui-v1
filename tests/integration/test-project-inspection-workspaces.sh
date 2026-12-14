@@ -11,6 +11,38 @@ ln -s "$repo_root/tests/integration/fake-inspection-mktemp.sh" "$temporary_direc
 ln -s "$repo_root/tests/integration/fake-failing-docker.sh" "$temporary_directory/bin/docker"
 ln -s "$repo_root/tests/integration/fake-successful-make.sh" "$temporary_directory/bin/make"
 
+for service in dev web; do
+  startup_recipe=$(make --no-print-directory -n -f "$fixture" \
+    REPO_ROOT="$repo_root" TEST_SERVICE="$service" INTEGRATION_HEALTH_TIMEOUT=41 test-integration-startup)
+  for outcome in success failure unavailable-logs; do
+    docker_calls="$temporary_directory/startup-$service-$outcome-calls"
+    startup_finished="$temporary_directory/startup-$service-$outcome-finished"
+    up_status=23
+    logs_status=0
+    if [[ $outcome == success ]]; then up_status=0; fi
+    if [[ $outcome == unavailable-logs ]]; then logs_status=37; fi
+    set +e
+    PATH="$temporary_directory/bin:$PATH" \
+      FAKE_DOCKER_CALLS="$docker_calls" FAKE_DOCKER_UP_STATUS="$up_status" \
+      FAKE_DOCKER_LOGS_STATUS="$logs_status" STARTUP_FINISHED="$startup_finished" \
+      bash -eu -o pipefail -c "$startup_recipe" \
+      >"$docker_calls.stdout" 2>"$docker_calls.stderr"
+    startup_status=$?
+    set -e
+    [[ $startup_status -eq $up_status ]]
+    grep -Fxq "compose up --detach --wait --wait-timeout 41 --no-build --pull never --remove-orphans $service" "$docker_calls"
+    [[ ! -s "$docker_calls.stdout" ]]
+    if [[ $outcome == success ]]; then
+      [[ -e $startup_finished && $(wc -l < "$docker_calls") -eq 1 ]]
+      [[ ! -s "$docker_calls.stderr" ]]
+    else
+      [[ ! -e $startup_finished && $(wc -l < "$docker_calls") -eq 2 ]]
+      grep -Exq "compose logs --no-color --since [0-9TZ:-]+ --tail 100 $service" "$docker_calls"
+      grep -Fxq 'Service startup cause from Docker.' "$docker_calls.stderr"
+    fi
+  done
+done
+
 assert_failed_inspection_cleanup() {
   local target=$1
   local expected_docker_call=$2

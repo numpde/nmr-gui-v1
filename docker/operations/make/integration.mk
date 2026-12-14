@@ -170,6 +170,17 @@ _integration/dev/status: guard-integration-topology/dev guard-nmr-api-origin-htt
 _integration/web/status: guard-integration-topology/web guard-nmr-api-origin-https guard-nmr-gui-edge-network-handoff
 	$(call CHECK_INTEGRATION_STATUS,$(WEB_COMPOSE),$(WEB_COMPOSE_PROJECT),web,nmr-gui-web,web,$(WEB_ADMITTED_REVISION_LABEL),$$(git rev-parse --verify HEAD),$(WEB_PUBLICATION_LABEL),$(WEB_INTEGRATION_IMAGE))
 
+define START_INTEGRATION_SERVICE
+	startup_since="$$(date -u +%Y-%m-%dT%H:%M:%SZ)"; \
+	$(1) up --detach --wait --wait-timeout $(INTEGRATION_HEALTH_TIMEOUT) \
+		--no-build --pull never --remove-orphans $(2) || { \
+		startup_status="$$?"; \
+		printf 'GUI service %s startup failed. Recent service output follows.\n' '$(2)' >&2; \
+		$(1) logs --no-color --since "$$startup_since" --tail 100 $(2) >&2 || :; \
+		exit "$$startup_status"; \
+	}
+endef
+
 define CONVERGE_INTEGRATION_VITE
 	@$(MAKE) --no-print-directory _integration/$(1)/check-api-contract; \
 	$(MAKE) --no-print-directory integration/$(1)/check; \
@@ -178,9 +189,7 @@ define CONVERGE_INTEGRATION_VITE
 	if [ -n "$(3)" ]; then \
 		$(COMPOSE_SERVICE_SUPERVISOR) --require-no-live-stop "$(3)"; \
 	fi; \
-	$(FINAL_IMAGE_ENV) $(2) up \
-			--detach --wait --wait-timeout $(INTEGRATION_HEALTH_TIMEOUT) \
-			--no-build --pull never --remove-orphans dev; \
+	$(call START_INTEGRATION_SERVICE,$(FINAL_IMAGE_ENV) $(2),dev); \
 	$(MAKE) --no-print-directory integration/$(1)/status
 endef
 
@@ -237,9 +246,7 @@ _integration/web/up:
 	$(MAKE) --no-print-directory guard-nmr-gui-edge-network-present; \
 	$(MAKE) --no-print-directory guard-project-ownership/web; \
 	$(COMPOSE_SERVICE_SUPERVISOR) --require-no-live-stop "$(WEB_STOP_REQUEST_DIR)"; \
-	NPM_DEPS_IMAGE="$(NPM_DEPS_IMAGE)" WEB_IMAGE="$$admitted_image" $(WEB_COMPOSE) up \
-			--detach --wait --wait-timeout $(INTEGRATION_HEALTH_TIMEOUT) \
-			--no-build --pull never --remove-orphans web; \
+	$(call START_INTEGRATION_SERVICE,NPM_DEPS_IMAGE="$(NPM_DEPS_IMAGE)" WEB_IMAGE="$$admitted_image" $(WEB_COMPOSE),web); \
 	$(MAKE) --no-print-directory WEB_IMAGE="$$admitted_image" integration/web/status
 
 _integration/dev-local/down:
