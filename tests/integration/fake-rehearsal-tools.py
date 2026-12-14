@@ -25,9 +25,22 @@ with open(os.environ["REHEARSAL_CALL_LOG"], "a", encoding="utf8") as stream:
 if tool == "make":
     if "guard-host-output-tools" in arguments:
         sys.exit(int(os.environ.get("REHEARSAL_FAIL_HOST_TOOLS", "0")))
+
+    for argument in arguments:
+        if argument.startswith("integration/") and argument.endswith("/prepare"):
+            sys.exit(int(os.environ.get("REHEARSAL_FAIL_PREPARATION", "0")))
+
+        if argument.startswith("integration/") and argument.endswith("/check"):
+            sys.exit(0 if os.environ.get("NMR_TOPOLOGY") == argument.split("/")[1] else 2)
+
     if any(argument.endswith("/down") for argument in arguments):
+        if os.environ.get("DOCKER_HOST", "").startswith("unix:///tmp/nmr-gui-missing-docker-"):
+            sys.exit(2)
+
         sys.exit(2 if os.environ.get("REHEARSAL_FAIL_DOWN") else 0)
+
     raise SystemExit(f"Unexpected fixture Make invocation: {arguments}")
+
 if tool == "docker":
     if arguments[:2] == ["network", "inspect"]:
         sys.exit(1)

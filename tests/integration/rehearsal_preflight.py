@@ -181,6 +181,53 @@ class RehearsalPreflightTests(unittest.TestCase):
 
                         pid_file.unlink(missing_ok=True)
 
+    def test_each_topology_prepares_before_admission_and_stops_on_preparation_failure(self) -> None:
+        contracts = self.root / "contracts"
+
+        for directory in ("public/openapi", "security/user_private_signing_schema"):
+            (contracts / directory).mkdir(parents=True)
+
+        (contracts / "public/openapi/openapi.v1.json").write_text("{}")
+        (contracts / "security/user_private_signing_schema/schema.json").write_text("{}")
+        topologies = json.loads((REPO_ROOT / "integration/nmr_edge.v1.json").read_text())["topologies"]
+
+        for preparation_status in (0, 23):
+            with self.subTest(preparation_status=preparation_status):
+                self.calls.unlink(missing_ok=True)
+
+                result = self.run_rehearsal(
+                    API_CONTRACT_ROOT=str(contracts),
+                    REHEARSAL_FAIL_PREPARATION=str(preparation_status),
+                    NMR_TOPOLOGY="dev-local",
+                )
+
+                calls = [call for call in self.recorded() if call["tool"] == "make"]
+                prepare_calls = [call for call in calls if any(arg.endswith("/prepare") for arg in call["args"])]
+
+                self.assertEqual(len(prepare_calls), 1 if preparation_status else len(topologies))
+
+                if preparation_status:
+                    self.assertEqual(result.returncode, preparation_status)
+                    self.assertFalse(any(arg.endswith(("/check", "/up")) for call in calls for arg in call["args"]))
+                else:
+                    for topology in topologies:
+                        prepared = next(
+                            i
+                            for (i, call) in enumerate(calls)
+                            if f"integration/{topology}/prepare" in call["args"]
+                        )
+
+                        admitted = next(
+                            i
+                            for (i, call) in enumerate(calls)
+                            if f"integration/{topology}/check" in call["args"]
+                        )
+
+                        self.assertLess(prepared, admitted)
+                        self.assertNotEqual(Path(calls[prepared]["cwd"]), self.checkout)
+
+                self.assertEqual(list(self.scratch.iterdir()), [])
+
     def test_dirty_checkout_performs_no_runtime_or_daemon_operations(self) -> None:
         dirty_file = self.checkout / "uncommitted-rehearsal-probe"
         dirty_file.touch()

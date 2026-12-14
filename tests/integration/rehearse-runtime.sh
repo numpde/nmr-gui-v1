@@ -251,7 +251,8 @@ fi
 # Admission must not depend on coordinator-owned edge preparation.
 assert_admission_left_no_daemon_state
 for lane in dev-local dev web; do
-  if run_make "integration/$lane/check" >/dev/null 2>&1; then
+  run_make "integration/$lane/prepare"
+  if (unset NMR_TOPOLOGY; run_make "integration/$lane/check") >/dev/null 2>&1; then
     printf '%s\n' "$lane admission accepted a missing NMR_TOPOLOGY." >&2
     exit 1
   fi
