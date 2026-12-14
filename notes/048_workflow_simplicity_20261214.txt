@@ -392,3 +392,27 @@ separate preparation step. Clarify that topology preparation already includes
 them, while the standalone command prepares only those tools. This changes no
 workflow or acquisition behavior. The exact README diff passed independent
 review; no prose test or extra preparation alias is introduced.
+
+Renewed qualification: use the existing no-watch owner
+-----------------------------------------------------
+The first renewed full gate passed 3,062 unit cases and all 191 repository
+assertions, but failed on four unhandled EMFILE watcher errors. This is a failed
+gate. The HTML rendering test requested watch:null through a nested Vite config
+merge. A native probe with the pinned Vite version confirmed that a nonempty
+server configuration loses that nested null, so the test opened real watchers.
+
+Reuse the existing capture server factory, whose resolved-config hook already
+owns this Vite workaround. The test never listens, and still checks development
+HTML transformation, explicit catalog rereading and the independent build.
+Assert that the actual watcher tracks no paths. The focused maintained lane
+passes three repository cases, 118 policy cases and preflights; independent
+exact-diff review found no regression. Application HMR and host limits are
+unchanged. The full gate is being rerun serially.
+
+A concurrent first native runtime rehearsal failed when its isolated Vite
+container exited before readiness. Existing cleanup retired its resources, but
+the startup owner did not collect service stderr before disposal. Its actual
+cause was therefore not established. Separately the edge owner reproduced
+EMFILE in a real isolated Vite startup. These observations expose shared host
+resource pressure; neither justifies changing global limits, killing unrelated
+processes or adding a polling fallback. Serialize further native qualification.

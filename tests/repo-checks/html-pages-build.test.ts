@@ -1,9 +1,10 @@
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { build, createServer, mergeConfig, resolveConfig, type ViteDevServer } from "vite";
+import { build, mergeConfig, resolveConfig, type ViteDevServer } from "vite";
 import { describe, expect, it, vi } from "vitest";
 import config from "../../vite.config";
+import { createReviewServer } from "../../scripts/review-server.mjs";
 
 describe("HTML page build policy", () => {
   it("renders providers during builds and rereads catalog changes in development", async () => {
@@ -22,7 +23,7 @@ describe("HTML page build policy", () => {
       });
       writeFileSync(catalogPath, catalog("Initial provider"));
       const selected = mergeConfig(config, { root, logLevel: "silent", cacheDir: join(root, ".cache") });
-      server = await createServer(mergeConfig(selected, { server: { middlewareMode: true, watch: null } }));
+      server = await createReviewServer(selected);
       const initial = await server.transformIndexHtml("/providers.html", shell);
       expect(initial).toContain("<h3>Initial provider</h3>");
       writeFileSync(catalogPath, catalog("Updated provider"));
@@ -36,6 +37,7 @@ describe("HTML page build policy", () => {
         expect(produced).toContain(text);
       }
       expect(produced).not.toContain("<!-- provider-catalog:");
+      expect(server.watcher.getWatched()).toEqual({});
     } finally {
       await server?.close();
       rmSync(root, { recursive: true, force: true });
