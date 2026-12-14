@@ -11,35 +11,13 @@ slices. Keep operational scratch ignored and remove it through its owner.
 
 Current result
 --------------
-Reopened again at 09:18 UTC on 2026-12-14 at the user's request. The closure
-below describes the preceding iteration. Keep the same criteria and recorded
-assessments while investigating additional concrete operator costs. Fresh
-reviewers again receive source and raw execution evidence, excluding this note.
-The user clarified that setup can be automatic when visible and predictable.
-The update operation now announces local initialization rather than silently
-adding work or requiring another manual setup command. GUI-owner qualification
-is complete at production cf8ef2da plus the durable native regression b44bd1dc.
-Fresh individual scores are 8/9/9/9/9/8/9 after the later startup failure, so the
-requested bar is not met. Preserve the earlier 9/9/9/9/9/8/9 owner-level result.
-The peer's final full-stack rehearsal passes preparation and admission, then
-fails GUI startup with Vite EMFILE while creating a file watch. Readiness remains
-unproved; no maximum score or production deployment is inferred from the run.
+Production revision cf8ef2da and native regression b44bd1dc pass GUI preparation
+and admission. The full-stack run fails GUI startup with Vite EMFILE while
+creating a file watch. GUI readiness is unproved. Current scores: 8/9/9/9/9/8/9.
 
 Previous iteration result
 -------------------------
-Reopened at 07:29 UTC on 2026-12-14 at the user's request to iterate toward
-9.5 or higher on every criterion. The earlier closure and ratings below are
-historical evidence, not acceptance of this renewed iteration. Criteria and
-mandatory gates remain unchanged. Fresh reviewers receive source and raw
-maintained proof logs. This running note is excluded from their briefs because
-it records the requested threshold and earlier assessments.
-
-Renewed implementation and qualification are complete at executable 37ef7e18.
-The requested rating threshold is not met: final independent assessments are
-9, 9, 8, 8, 9, 9, 9 for criteria 1 through 7. No further safe source simplification
-was identified. Keep explicit source, engine and acquisition grants; do not
-manufacture acceptance by hiding those choices or adding cleanup machinery.
-Details, unfavorable evidence and score corrections are retained below.
+Executable 37ef7e18 received scores 9/9/8/8/9/9/9.
 
 The previous pass implemented GUI-local repairs with 74 fewer production lines, two fewer
 inspection cleanup bodies, shared readiness admission and one documented engine
