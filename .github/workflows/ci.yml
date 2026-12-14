@@ -54,7 +54,14 @@ jobs:
           persist-credentials: false
 
       - name: Pull Docker base images
-        run: make docker/base-images/pull
+        run: |
+          case '${{ matrix.target }}' in
+            tests)
+              make docker/base-images/pull 'DOCKER_BASE_IMAGES=$(DOCKER_BASE_IMAGES_NPM_DEPS)' ;;
+            web/test/runtime|tests/integration-runtime)
+              make docker/base-images/pull 'DOCKER_BASE_IMAGES=$(sort $(DOCKER_BASE_IMAGES_NPM_DEPS) $(DOCKER_BASE_IMAGES_WEB))' ;;
+            *) make docker/base-images/pull ;;
+          esac
 
       - name: Prepare host tools
         run: make host-tools/prepare

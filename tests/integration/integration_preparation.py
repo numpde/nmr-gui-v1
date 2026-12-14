@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import subprocess
 import tempfile
+import textwrap
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -80,6 +81,39 @@ class IntegrationPreparationTests(unittest.TestCase):
             for call in self.state()["calls"]
             if (call[0] in ("acquire-host-tool", "npm-build")) or (call[:2] == ["docker", "pull"])
         ]
+
+    def test_ci_pulls_only_the_selected_lanes_image_groups(self):
+        ci_workflow = (ROOT / ".github/workflows/ci.yml").read_text()
+        pull_step = ci_workflow.split("      - name: Pull Docker base images\n", 1)[1]
+        run_block = pull_step.partition("\n      - name:")[0].split("        run:", 1)[1]
+        pull_script = textwrap.dedent(run_block.partition("\n")[2]) if run_block.strip().startswith("|") else run_block.strip()
+
+        for (validation_target, expected_images) in (
+            ("tests", {NODE, PYTHON}),
+            ("web/test/runtime", {NODE, PYTHON, NGINX}),
+            ("tests/integration-runtime", {NODE, PYTHON, NGINX}),
+            ("tests/browser", {NODE, PYTHON, NGINX, "fixture/browser"}),
+        ):
+            with self.subTest(target=validation_target):
+                self.write_state(images=[], calls=[])
+
+                pull_result = subprocess.run(
+                    [
+                        "bash",
+                        "-eu",
+                        "-c",
+                        'make() { command make --no-print-directory -f "$GUI_TEST_MAKEFILE" DOCKER_BASE_IMAGE_PLAYWRIGHT=fixture/browser "$@"; }\n'
+                        + pull_script.replace("${{ matrix.target }}", validation_target),
+                    ],
+                    cwd=ROOT,
+                    env={**self.environment, "GUI_TEST_MAKEFILE": str(self.makefile)},
+                    text=True,
+                    capture_output=True,
+                    timeout=30,
+                )
+
+                self.assertEqual(0, pull_result.returncode, pull_result.stderr)
+                self.assertEqual(expected_images, set(self.state()["images"]))
 
     def test_public_lifecycle_forwards_topology_image_and_owner_result(self):
         topologies = json.loads((ROOT / "integration/nmr_edge.v1.json").read_text())["topologies"]

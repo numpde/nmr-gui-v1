@@ -1575,7 +1575,6 @@ describe("repository shape", () => {
       `        run: printf 'sha=%s\\n' "$(git rev-parse HEAD:upstream/nmr-api)" >> "$GITHUB_OUTPUT"`;
     const requiredCommands = [
       readPinnedRevision,
-      "        run: make docker/base-images/pull",
       "        run: make host-tools/prepare",
       "        run: make ${{ matrix.target }}"
     ];
