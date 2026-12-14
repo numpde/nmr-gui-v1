@@ -21,6 +21,6 @@ export async function archiveUpload(source: File | FileSystemDirectoryEntry, sig
 
 function preparationLoadFailed(signal: AbortSignal, cause: unknown): never {
   signal.throwIfAborted();
-  // Browsers retain failed module loads for this page; selecting again cannot retry them.
+  // Reload also recovers browsers that retain failed module loads for this page.
   throw new UploadPreparationError("Upload preparation could not load. Reload this page, then select the file or folder again.", { cause });
 }

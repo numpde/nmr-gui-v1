@@ -41,17 +41,22 @@ test("chromium: unavailable ZIP preparation asks for reload without publishing b
     const notice = notifications.getByText(message, { exact: true });
     await input.setInputFiles(source);
     await notice.waitFor();
-    const failedLoads = loads;
-    assert.ok(failedLoads > 0);
+    assert.ok(loads > 0);
     await notifications.getByRole("button", { name: `Dismiss notification: ${message}`, exact: true }).click();
     await notice.waitFor({ state: "detached" });
-    await page.unroute(chunk);
     await input.setInputFiles(source);
     await notice.waitFor();
     await details.getByText("Preparing upload", { exact: true }).waitFor({ state: "hidden" });
-    assert.equal(loads, failedLoads, "a failed module remains cached until page reload");
     assert.equal(await details.getByRole("button", { name: "Upload file", exact: true }).and(page.locator(":enabled")).count(), 0);
     assert.deepEqual(mutations, [], "failed preparation must not reserve or publish an Upload");
+    await page.unroute(chunk);
+    await openUploadWorkspace(page, origin, credentialText);
+    await page.getByRole("region", { name: "Uploads", exact: true })
+      .getByRole("button", { name: "Add upload", exact: true }).click();
+    await waitForVisibleColumn(page, "upload-details");
+    await input.setInputFiles(source);
+    await details.getByRole("button", { name: "Upload file", exact: true }).and(page.locator(":enabled")).waitFor();
+    assert.deepEqual(mutations, [], "recovered preparation must still wait for explicit publication");
   } finally { await browser.close(); }
 });
 
