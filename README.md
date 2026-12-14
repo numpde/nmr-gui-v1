@@ -11,18 +11,25 @@ plugin. Builds and JavaScript tooling run through the repository containers.
 Host tools load their verified dependency into process memory before running.
 Docker owns capture processes and their temporary storage.
 
-Select a local Docker context explicitly:
+Select a local Docker context, initialize the pinned API source, and prepare the
+shared local-development dependencies before starting Vite:
 
 ```sh
-make help
-make docker/base-images/pull DOCKER_CONTEXT=my-context
+git submodule update --init -- upstream/nmr-api
+make integration/dev-local/prepare DOCKER_CONTEXT=my-context
 make dev/solo/up DOCKER_CONTEXT=my-context NMR_API_ORIGIN=https://api.example.test
 ```
 
-For a disposable local API, initialize the API source below and prepare its
-runtime prerequisites, then run:
+The `dev-local/prepare` hook supplies the host tools and cached Vite dependencies
+shared by standalone and routed local development.
+
+For a disposable local API, also prepare the Nginx gateway and the API runtime.
+The API preparation command asks for its acquisition route and shared dependency
+cache:
 
 ```sh
+make integration/web/prepare DOCKER_CONTEXT=my-context
+make -C upstream/nmr-api integration/fixture/prepare DOCKER_CONTEXT=my-context
 make dev/api DOCKER_CONTEXT=my-context
 ```
 

@@ -275,3 +275,20 @@ three ordinary entrypoints complete successfully on the existing engine cache.
 No service starts, source updates or API pin changes occur. The earlier silent
 log was an evidence-recording defect, not a failed operation. This remains a
 warm owner-level proof, not a cold or full-stack deployment proof.
+
+Slice 8: remove prerequisite hunting from the documented developer path
+-----------------------------------------------------------------------
+The old quickstart pulled every image family, then started Vite without first
+preparing host tools or initializing the pinned contract source. Replace that
+inventory-level instruction with the existing local-development preparation
+owner and show source initialization before the generated-contract check needs
+it. The same npm and host-tool inputs serve standalone and routed Vite.
+
+The optional disposable API path names its two actual owners: the existing web
+preparation hook supplies the GUI Nginx gateway, and the pinned API's public
+fixture preparation command owns API runtime inputs. Its acquisition route and
+shared-cache choices stay explicit and API-owned. Do not invent a GUI wheel
+pool, select a route, expose internal API tooling or add another preparation
+alias. This is documentation only; no runtime behavior or authority changes.
+Independent review traced every command to its public target and verified the
+Nginx guard and explicit API acquisition choices. No new tests for prose.
