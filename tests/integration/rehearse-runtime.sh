@@ -232,7 +232,23 @@ assert_admission_left_no_daemon_state
 
 DOCKER_CONTEXT="$context" docker network create "$network" >/dev/null
 
-# Exercise both cold convergence and already-running convergence.
+# Fail only the private fixture's Vite config, then retry through the same owner.
+printf '\nthrow new Error("Runtime rehearsal startup failure");\n' >> app/vite.config.ts
+if NMR_TOPOLOGY=dev-local run_make integration/dev-local/up \
+  >"$rehearsal_workspace/startup-failure.log" 2>&1; then
+  printf '%s\n' 'Integration startup accepted the deliberately broken Vite config.' >&2
+  exit 1
+fi
+cat "$rehearsal_workspace/startup-failure.log"
+grep -Fq 'GUI service dev startup failed.' "$rehearsal_workspace/startup-failure.log"
+grep -Fq 'Runtime rehearsal startup failure' "$rehearsal_workspace/startup-failure.log"
+if NMR_TOPOLOGY=dev-local run_make integration/dev-local/status >/dev/null 2>&1; then
+  printf '%s\n' 'Integration status accepted the failed Vite startup.' >&2
+  exit 1
+fi
+git restore -- app/vite.config.ts
+
+# Exercise failed-start recovery, then already-running convergence.
 NMR_TOPOLOGY=dev-local run_make integration/dev-local/up
 NMR_TOPOLOGY=dev-local run_make integration/dev-local/status
 # Generation cannot replace client sources beneath this running Vite consumer.

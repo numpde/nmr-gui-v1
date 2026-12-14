@@ -432,3 +432,36 @@ blocker. Logs are not wholly sanitized: recent Nginx request paths/query IDs can
 appear. The diagnostic does not dump environment/configuration, and the inspected
 access-log format excludes Authorization headers. No recovery mode, retry loop,
 new state, host requirement or readiness authority is introduced.
+
+Reassessment at a2d1e451
+------------------------
+The complete maintained make tests gate exits zero: typechecking, 3,062 unit
+cases, 191 repository cases, 118 policy cases, seven host-tool cases and operator
+preflights. The serial native tests/integration-runtime lane also exits zero,
+recording the exact revision and exit at the command boundary. It exercises
+dev-local/dev/web startup, status, repeated convergence/down, source-generation
+refusal under an active mount, partial network recovery, foreground public stop,
+foreign resource protection and admitted/dependency image cleanup. Existing
+retirement assertions complete; no native empty-image preparation is claimed.
+
+Fresh panel initial scores, before the native replay completed:
+  1 routine operation 7, 2 ownership 8, 3 burden 8, 4 recovery 8,
+  5 retirement 8, 6 proof 7, 7 locality 8.
+After both exact gates completed:
+  1 routine operation 8, 2 ownership 8, 3 burden 8, 4 recovery 8,
+  5 retirement 9, 6 proof 9, 7 locality 9.
+The criterion 1 deduction for separate API/GUI grants and criterion 7 deduction
+for absent global cold proof were challenged against the established scope.
+The operator reviewer confirmed no unnecessary choice, duplicate owner or safe
+simplification; those observations do not justify adding another GUI alias.
+Scores remain the reviewers' assessments rather than being rounded up.
+
+One concrete proof gap is accepted: successful startup alone does not qualify
+the new diagnostic under actual failed startup. Extend the existing native
+rehearsal within its private clone: deliberately fail Vite configuration, require
+the causal exception in public startup diagnostics, require status not-ready,
+restore the fixture and retry through the same public owner. No new model,
+cleanup owner or production option is added. Syntax and six rehearsal ownership
+preflights pass; independent exact-diff audit is clear. This native assertion
+requires a clean committed source; its maintained execution is the next closure
+step, serialized after the edge owner releases shared-host qualification.
