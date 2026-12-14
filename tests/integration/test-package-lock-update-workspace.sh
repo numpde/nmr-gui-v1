@@ -65,12 +65,22 @@ cat >"$confirmed_bin/docker" <<'EOF'
 #!/usr/bin/env bash
 set -eu
 if [[ -n ${FAKE_DOCKER_LOG:-} ]]; then printf '%s\n' "$*" >> "$FAKE_DOCKER_LOG"; fi
+after_run=0
+if [[ -n ${FAKE_RUN_MARKER:-} && -f $FAKE_RUN_MARKER ]]; then after_run=1; fi
 case "$*" in
-  *'run --build --rm npm-deps-update-package-lock'*) exit "${FAKE_RUN_STATUS:-0}" ;;
-  *'down --remove-orphans'*) exit 0 ;;
-  'ps --all --quiet '*) if [[ ${FAKE_EXISTING:-0} == 1 ]]; then printf '%s\n' foreign-container; fi ;;
-  'network ls --quiet '*) exit 0 ;;
-  'volume ls --quiet '*) exit 0 ;;
+  *'run --build --rm npm-deps-update-package-lock'*)
+    if [[ -n ${FAKE_RUN_MARKER:-} ]]; then touch "$FAKE_RUN_MARKER"; fi
+    exit "${FAKE_RUN_STATUS:-0}" ;;
+  *'down --remove-orphans'*)
+    if [[ ${FAKE_DOWN_STATUS:-0} != 0 ]]; then printf '%s\n' 'Fixture Compose down request failed.' >&2; fi
+    exit "${FAKE_DOWN_STATUS:-0}" ;;
+  'ps --all --quiet '*)
+    if [[ ${FAKE_EXISTING:-0} == 1 || $after_run == 1 && ${FAKE_REMAINDER:-} == container ]]; then printf '%s\n' foreign-container; fi
+    if [[ $after_run == 1 && ${FAKE_REMAINDER:-} == unavailable ]]; then exit 23; fi ;;
+  'network ls --quiet '*)
+    if [[ $after_run == 1 && ${FAKE_REMAINDER:-} == network ]]; then printf '%s\n' remaining-network; fi ;;
+  'volume ls --quiet '*)
+    if [[ $after_run == 1 && ${FAKE_REMAINDER:-} == volume ]]; then printf '%s\n' remaining-volume; fi ;;
   *) printf 'unexpected Docker command: %s\n' "$*" >&2; exit 2 ;;
 esac
 EOF
@@ -89,19 +99,60 @@ set -e
 [[ -z $(find "$temporary_directory/confirmed-artifacts" -mindepth 1 -print -quit) ]]
 ! grep -Fq 'workspace retained' "$temporary_directory/confirmed-output"
 
-mkdir "$temporary_directory/uncertain-artifacts"
-set +e
-FAKE_RUN_STATUS=23 FAKE_MAKE_CALLS="$temporary_directory/uncertain-make" \
-FAKE_MKTEMP_CALLS="$temporary_directory/uncertain-mktemp" \
-FAKE_MKTEMP_ROOT="$temporary_directory/uncertain-artifacts" \
-FAKE_MKTEMP_STATE="$temporary_directory/uncertain-state" \
-  make --no-print-directory -f "$fixture" REPO_ROOT="$repo_root" \
-    FAKE_BIN="$confirmed_bin" __npm-deps/update-package-lock >"$temporary_directory/uncertain-output" 2>&1
-uncertain_status=$?
-set -e
-[[ $uncertain_status -ne 0 ]]
-[[ -d "$temporary_directory/uncertain-artifacts/workspace" ]]
-grep -Fq 'Package-lock workspace retained because teardown is unconfirmed' "$temporary_directory/uncertain-output"
+artifact_root="$temporary_directory/retired-artifacts"
+mkdir "$artifact_root"
+for run_status in 23 130 143; do
+  set +e
+  FAKE_RUN_STATUS="$run_status" FAKE_MAKE_CALLS="$temporary_directory/retired-$run_status-make" \
+  FAKE_MKTEMP_CALLS="$temporary_directory/retired-$run_status-mktemp" \
+  FAKE_MKTEMP_ROOT="$artifact_root" \
+  FAKE_MKTEMP_STATE="$temporary_directory/retired-$run_status-state" \
+    make --no-print-directory -f "$fixture" REPO_ROOT="$repo_root" \
+      FAKE_BIN="$confirmed_bin" __npm-deps/update-package-lock >"$temporary_directory/retired-$run_status-output" 2>&1
+  update_status=$?
+  set -e
+  [[ $update_status -ne 0 ]]
+  grep -Fq "Error $run_status" "$temporary_directory/retired-$run_status-output"
+  [[ -z $(find "$artifact_root" -mindepth 1 -print -quit) ]]
+  ! grep -Fq 'workspace retained' "$temporary_directory/retired-$run_status-output"
+done
+
+for remainder in container network volume unavailable down-failed admission-failed; do
+  artifact_root="$temporary_directory/$remainder-artifacts"
+  mkdir "$artifact_root"
+  down_status=0
+  if [[ $remainder == down-failed ]]; then down_status=23; fi
+  ownership_status=0
+  if [[ $remainder == admission-failed ]]; then ownership_status=1; fi
+  set +e
+  FAKE_RUN_STATUS=23 FAKE_DOWN_STATUS="$down_status" FAKE_REMAINDER="$remainder" \
+  FAKE_OWNERSHIP_STATUS="$ownership_status" FAKE_DOCKER_LOG="$temporary_directory/$remainder-docker" \
+  FAKE_RUN_MARKER="$temporary_directory/$remainder-started" \
+  FAKE_MAKE_CALLS="$temporary_directory/$remainder-make" \
+  FAKE_MKTEMP_CALLS="$temporary_directory/$remainder-mktemp" \
+  FAKE_MKTEMP_ROOT="$artifact_root" FAKE_MKTEMP_STATE="$temporary_directory/$remainder-state" \
+    make --no-print-directory -f "$fixture" REPO_ROOT="$repo_root" \
+      FAKE_BIN="$confirmed_bin" __npm-deps/update-package-lock >"$temporary_directory/$remainder-output" 2>&1
+  update_status=$?
+  set -e
+  [[ $update_status -ne 0 ]]
+  grep -Fq 'Error 23' "$temporary_directory/$remainder-output"
+  if [[ $remainder == down-failed || $remainder == admission-failed ]]; then
+    [[ -z $(find "$artifact_root" -mindepth 1 -print -quit) ]]
+    grep -Fq 'Package-lock update cleanup failed.' "$temporary_directory/$remainder-output"
+    ! grep -Fq 'workspace retained' "$temporary_directory/$remainder-output"
+  else
+    [[ -d "$artifact_root/workspace" ]]
+    grep -Fq "Package-lock workspace retained because teardown is unconfirmed: $artifact_root/workspace" \
+      "$temporary_directory/$remainder-output"
+  fi
+  if [[ $remainder == admission-failed ]]; then
+    ! grep -Fq 'down --remove-orphans' "$temporary_directory/$remainder-docker"
+  fi
+  if [[ $remainder == down-failed ]]; then
+    grep -Fq 'Fixture Compose down request failed.' "$temporary_directory/$remainder-output"
+  fi
+done
 
 mkdir "$temporary_directory/existing-artifacts"
 set +e
@@ -122,7 +173,8 @@ grep -Fq 'Cannot confirm Compose project nmr-gui-npm-deps-update is empty:' "$te
 
 mkdir "$temporary_directory/foreign-artifacts"
 set +e
-FAKE_RUN_STATUS=23 FAKE_OWNERSHIP_STATUS=1 FAKE_DOCKER_LOG="$temporary_directory/foreign-docker" \
+FAKE_RUN_STATUS=23 FAKE_OWNERSHIP_STATUS=1 FAKE_REMAINDER=container \
+FAKE_RUN_MARKER="$temporary_directory/foreign-started" FAKE_DOCKER_LOG="$temporary_directory/foreign-docker" \
 FAKE_MAKE_CALLS="$temporary_directory/foreign-make" \
 FAKE_MKTEMP_CALLS="$temporary_directory/foreign-mktemp" \
 FAKE_MKTEMP_ROOT="$temporary_directory/foreign-artifacts" \

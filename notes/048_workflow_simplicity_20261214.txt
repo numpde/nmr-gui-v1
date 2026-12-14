@@ -3,7 +3,7 @@ GUI workflow simplicity pass
 
 Scope and budget
 ----------------
-Two-hour pass, 05:10-07:10 UTC on 2026-12-14. Work in the main GUI checkout.
+Initial two-hour pass, 05:10-07:10 UTC on 2026-12-14. Work in the main GUI checkout.
 Coordinate with peers at roughly fifteen-minute intervals. Preserve scientific
 values, identifiers, credentials, data, selected source and engine identity.
 Discuss new visible behavior before implementing it. Commit coherent validated
@@ -11,7 +11,13 @@ slices. Keep operational scratch ignored and remove it through its owner.
 
 Current result
 --------------
-Implemented GUI-local repairs with 74 fewer production lines, two fewer
+Reopened at 07:29 UTC on 2026-12-14 at the user's request to iterate toward
+9.5 or higher on every criterion. The earlier closure and ratings below are
+historical evidence, not acceptance of this renewed iteration. Criteria and
+mandatory gates remain unchanged. Fresh reviewers see source and maintained
+proofs, without the requested threshold or prior assessments.
+
+The previous pass implemented GUI-local repairs with 74 fewer production lines, two fewer
 inspection cleanup bodies, shared readiness admission and one documented engine
 selection. Preparation uses the existing topology targets, without another
 operator setting or cache owner.
@@ -348,3 +354,35 @@ with normal declared inputs, without startup or source update. Later changes
 are documentation only. Durable conclusions stay here; task-only transcripts
 and formatter reports are released after their review consumers finish. Existing
 tool caches, admitted images and runtime records retain their own lifetimes.
+
+Renewed iteration: release inputs through their actual retirement owner
+-----------------------------------------------------------------------
+The panel confirmed a supported-path counterexample: a failed lockfile update
+kept its private input/output workspace even after Compose teardown and the
+existing raw project-absence check proved all borrowing containers retired.
+The updater's proxy build context is outside this private workspace. A separate
+writer_uncertain latch therefore added no remaining borrower fact.
+
+Delete the latch. Keep cleanup request/admission failures in cleanup_status,
+preserving the command's failure, while only the native absence proof decides
+whether the private bind workspace can be released. Admission refusal still
+prevents down. Failed inspection or any project container/network/volume residue
+still retains the workspace and its pointer. Preserve down's own stderr cause.
+The adjacent image builder retains its distinct BuildKit/input uncertainty.
+
+The changed failure fixture failed on the old implementation and passes after
+the repair. It covers command failures and interruption statuses 23/130/143,
+retry without intermediate manual cleanup, down/admission failures with confirmed
+absence, actual post-run foreign residue, all three resource classes and unknown
+inventory. The common project-retirement and one-off lifecycle fixtures pass.
+Remove obsolete package-updater source-text checks now subsumed by this behavior
+proof; keep the separate image-builder checks whose claims are not subsumed.
+
+Native updater-failure instrumentation would require a new test model and cleanup
+path. The panel judged it optional for this bounded deletion: the maintained
+fixture proves the real caller's routing, and existing native runtime rehearsal
+qualifies the unchanged project-retirement predicate. Use that existing lane;
+do not add a proof framework or claim direct native failed-npm coverage.
+The selected maintained gate passes 61 repository cases, 118 Python policy
+cases and host/Compose preflights. Independent exact-diff review found no loss
+of mutation admission, primary failure, retained evidence or builder uncertainty.

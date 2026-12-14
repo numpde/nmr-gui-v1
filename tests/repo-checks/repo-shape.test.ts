@@ -2422,21 +2422,12 @@ describe("repository shape", () => {
     );
     expect(dockerfileCapture).toBeGreaterThan(npmBuildRecipe.indexOf("run --build --rm npm-deps-stage-node-modules"));
     expect(dockerfileCapture).toBeLessThan(npmBuildRecipe.indexOf("build npm-deps;"));
-    const lockfileUpdateCleanup = makeRecipeLinesForTarget(
-      makefile,
-      "__npm-deps/update-package-lock"
-    ).join("\n");
-    expect(lockfileUpdateCleanup).toMatch(
-      /NPM_DEPS_UPDATE_COMPOSE\) down --remove-orphans[^\n]*then workspace_retired=0/
-    );
     expect(npmBuildRecipe).toMatch(
       /NPM_DEPS_SNAPSHOT_COMPOSE\) down --remove-orphans[^\n]*then workspace_retired=0/
     );
-    for (const cleanupOwner of [lockfileUpdateCleanup, npmBuildRecipe]) {
-      expect(cleanupOwner).toContain("$(call ASSERT_PROJECT_OWNERSHIP,");
-      expect(cleanupOwner).toContain("$(call ASSERT_PROJECT_RETIRED,");
-      expect(cleanupOwner).toMatch(/"\$\$status" -eq 0[^\n]*"\$\$cleanup_status" -ne 0/);
-    }
+    expect(npmBuildRecipe).toContain("$(call ASSERT_PROJECT_OWNERSHIP,");
+    expect(npmBuildRecipe).toContain("$(call ASSERT_PROJECT_RETIRED,");
+    expect(npmBuildRecipe).toMatch(/"\$\$status" -eq 0[^\n]*"\$\$cleanup_status" -ne 0/);
     expect(makefile).not.toContain("NPM_DEPS_HTTPS_PROXY");
   });
 

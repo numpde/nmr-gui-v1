@@ -39,23 +39,22 @@ __npm-deps/update-package-lock:
 	fi; \
 	work_dir=; input_dir=; output_dir=; \
 	publish_tmp=; \
-	compose_started=0; writer_uncertain=0; \
+	compose_started=0; \
 	cleanup() { \
 		status="$$?"; \
 		cleanup_status=0; \
 		workspace_retired=1; \
 		trap - EXIT; trap '' INT TERM; \
 		if [ "$$compose_started" -eq 1 ]; then \
-			if ! ( $(call ASSERT_PROJECT_OWNERSHIP,$(NPM_DEPS_UPDATE_PROJECT)) ); then workspace_retired=0; \
+			if ! ( $(call ASSERT_PROJECT_OWNERSHIP,$(NPM_DEPS_UPDATE_PROJECT)) ); then cleanup_status=2; \
 			elif ! $(RUNTIME_OWNER_ENV) $(COMPOSE_HOST_IDENTITY) \
 				$(DOCKER_BASE_IMAGE_ENV) \
 				$(FINAL_IMAGE_ENV) \
 				NPM_DEPS_INPUT_DIR="$$input_dir" \
 				NPM_DEPS_OUTPUT_DIR="$$output_dir" \
-				$(NPM_DEPS_UPDATE_COMPOSE) down --remove-orphans >/dev/null 2>&1; then workspace_retired=0; fi; \
+				$(NPM_DEPS_UPDATE_COMPOSE) down --remove-orphans >/dev/null; then cleanup_status=2; fi; \
 			if ! ( $(call ASSERT_PROJECT_RETIRED,,$(NPM_DEPS_UPDATE_PROJECT)) ); then workspace_retired=0; fi; \
 		fi; \
-		if [ "$$writer_uncertain" -eq 1 ]; then workspace_retired=0; fi; \
 		if [ -n "$$publish_tmp" ] && ! rm -f "$$publish_tmp"; then \
 			printf '%s\n' "Package-lock publication file cleanup failed: $$publish_tmp" >&2 || true; cleanup_status=2; \
 		fi; \
@@ -82,14 +81,13 @@ __npm-deps/update-package-lock:
 	fi; \
 	$(call SELECT_HOST_OUTPUT_IDENTITY,$$output_dir); \
 	$(call ASSERT_PROJECT_RETIRED,,$(NPM_DEPS_UPDATE_PROJECT)); \
-	compose_started=1; writer_uncertain=1; \
+	compose_started=1; \
 	$(RUNTIME_OWNER_ENV) LOCAL_UID="$$container_uid" LOCAL_GID="$$container_gid" \
 		$(DOCKER_BASE_IMAGE_ENV) \
 		$(FINAL_IMAGE_ENV) \
 		NPM_DEPS_INPUT_DIR="$$input_dir" \
 		NPM_DEPS_OUTPUT_DIR="$$output_dir" \
 		$(NPM_DEPS_UPDATE_COMPOSE) run --build --rm npm-deps-update-package-lock; \
-	writer_uncertain=0; \
 	test -f "$$output_dir/package-lock.json"; \
 	$(call ALLOCATE_OWNED_TEMP,publish_tmp,app/.package-lock.json.XXXXXX); \
 	install -m 0644 "$$output_dir/package-lock.json" "$$publish_tmp"; \
