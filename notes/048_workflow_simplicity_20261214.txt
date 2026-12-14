@@ -29,6 +29,58 @@ Measure operator commands, decisions, configuration inputs, ownership rules,
 branches and retained states before and after. Scores are not evidence. A
 successful path does not subsume rejection, interruption or cleanup proof.
 
+Panel criteria clarification before grading
+------------------------------------------
+Independent criteria critics distinguish operator-path effort (1), semantic
+authority (2), present-day conceptual burden (3) and future change locality (7).
+Accept that separation. Lines and passing-test counts are evidence aids, not
+acceptance proxies. Criterion 1 needs the documented normal invocation and its
+selected prerequisite path, including cold failure and recovery. Criterion 2
+also requires topology/context/receipt/readiness coherence; locally correct
+owners are insufficient if their callers select different artifacts or engines.
+
+Criterion 4 concerns runtime diagnosis and retry behavior. Criterion 6 concerns
+whether the proof could falsify those claims at the responsible boundary.
+Distinguish controlled leaf tests from native owner execution and full-stack
+evidence. Do not infer a full-stack cold deployment from GUI orchestration tests.
+Criterion 5 covers operation-owned disposable resources, not intentionally
+retained caches, images, user data or uncertain-cleanup evidence. Retaining valid
+cached work makes a retry cheaper. Preserve existing visible behavior, error and
+signal results as mandatory gates alongside source/engine/scientific identity.
+
+For each criterion, assess the plausible failure stated above against actual
+callers and adverse-path evidence. Strong means fewer end-to-end decisions and
+aligned owners with decisive boundary proof. Mixed means a useful local repair
+with a material caller/recovery/proof gap. Weak means displaced complexity or
+claims supported only by counts, documents or unfaithful fakes. A top assessment
+requires adequate scoped evidence and no unresolved material finding, not merely
+failure to discover a bug. Missing external proof remains explicitly unassessed.
+
+First implementation panel, executable revision 3ccd15b9
+-------------------------------------------------------
+Fresh operator critic: criterion 1 7/10, 3 8/10, 7 8/10.
+Fresh authority/proof critic: criterion 2 9/10, 4 8/10, 5 8/10, 6 8/10.
+No average or whole-system acceptance is inferred from those slice ratings.
+
+Accepted findings: silent successful native commands left empty log files,
+which cannot independently show invocation or completion; record argv/revision
+and actual exit status at the execution boundary. Inspection cleanup failures
+omit a direct retained-workspace pointer. Deferred web-image cleanup warnings
+omit a retained candidate/source pointer and the existing image-review command.
+Admission has cleanup-failure diagnostic coverage, while ownership/status only
+have failed-inspection/no-leak coverage; widen the existing fixture.
+
+Withdrawn by the critic after tracing the real wrapper: normal public calls do
+not print a context placeholder, because endpoint admission preserves the
+selected context name for recovery instructions.
+
+Scope limits: GUI fixture orchestration and native warm preparation do not prove
+a cold full-stack wizard deployment. That external proof remains unclaimed.
+The operator critic also deducted for the changes being bounded local repairs
+rather than global GUI simplification. Preserve that assessment while keeping
+the requested two-hour scope explicit; do not expand the task to manufacture a
+system-wide score. No new framework or deployment is justified by the ratings.
+
 Baseline finding: dependency readiness
 --------------------------------------
 Integration readiness still accepts a missing or stale npm image when its base
@@ -187,3 +239,39 @@ The full maintained gate passes 61 selected repository cases, 117 Python policy
 cases and host/Compose preflights after extraction.
 Independent exact-diff review confirms the same-shell Make expansion, original
 diagnostics, signal results and primary-failure precedence are preserved.
+
+Slice 7: identify cleanup failures at the responsible operation
+--------------------------------------------------------------
+Keep the existing status and retry decisions. The shared inspection lifecycle
+now reports its workspace on removal failure. The existing shell fixture tests
+cleanup success and failure for ownership, admission and status. Its prior
+failure test rejected the old missing-pointer output.
+
+Web publication warnings identify an unconfirmed candidate and the existing
+read-only image-review command on the selected context. Source cleanup warnings
+identify the private workspace. The transaction failure summary also names
+candidate/source slots before commit. Existing committed-publication behavior
+remains successful; rejected publication still preserves the prior tag and
+fails. Both source-removal outcomes and candidate-removal diagnostics are tested.
+The old committed source/candidate diagnostic cases failed before the repair.
+
+Widened adjacent private-workspace diagnostics to Compose rendering, npm build,
+package-lock maintenance and the HTTP probe. Independent review found that an
+initial package-lock message could name an already removed workspace while its
+publication file remained. Move each diagnostic to the removal that actually
+failed rather than guessing the retained slot from a later aggregate error.
+The same review caught the precommit web-pointer omission, now repaired too.
+No new cleanup authority, persistent state, retry, setting or operator mode.
+
+The native inspection matrix, package-lock fixture and all 11 web publication
+cases pass. The maintained gate passes 61 repository cases, 118 Python policy
+cases and host/Compose preflights. Ruffer validates the changed Python fixture.
+Independent re-review confirms original cleanup ordering, publication outcome,
+exit/signal results and foreign-resource protections remain intact.
+
+The native warm prepare receipt now records actual argv, selected context,
+executable revision and exit status for each of dev-local, dev and web. All
+three ordinary entrypoints complete successfully on the existing engine cache.
+No service starts, source updates or API pin changes occur. The earlier silent
+log was an evidence-recording defect, not a failed operation. This remains a
+warm owner-level proof, not a cold or full-stack deployment proof.

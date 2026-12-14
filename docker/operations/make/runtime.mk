@@ -217,7 +217,7 @@ _web/test/runtime: guard-docker-base-images/npm-deps-present _web/image/build-fr
 			if ! rmdir "$$capture_dir"; then cleanup_status=2; fi; \
 		fi; \
 		if [ "$$cleanup_status" -ne 0 ]; then \
-			printf '%s\n' 'Production web HTTP-origin probe cleanup failed.' >&2 || true; \
+			printf '%s\n' 'Production web HTTP-origin probe cleanup failed.' "Probe workspace: $$capture_dir" >&2 || true; \
 		fi; \
 		if [ "$$status" -eq 0 ] && [ "$$cleanup_status" -ne 0 ]; then \
 			status="$$cleanup_status"; \

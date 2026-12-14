@@ -56,6 +56,12 @@ verify_receipt() {
   fi
 }
 
+report_unconfirmed_candidate_cleanup() {
+  printf '%s\n' \
+    "Web image publication succeeded. Candidate cleanup remains unconfirmed: $candidate_image." \
+    "Run make cleanup/images/preview DOCKER_CONTEXT=${NMR_GUI_DOCKER_CONTEXT_NAME:-<context>} to review retained images." >&2
+}
+
 cleanup() {
   status="$?"
   cleanup_status=0
@@ -71,8 +77,7 @@ cleanup() {
       if [ "$current_candidate_id" = "$image_tag_publication_candidate_id" ]; then
         if ! docker image rm --no-prune "$candidate_image" >/dev/null; then
           if [ "$image_tag_publication_committed" -eq 1 ]; then
-            printf '%s\n' \
-              'Admitted web image was published; candidate cleanup is deferred.' >&2
+            report_unconfirmed_candidate_cleanup
           else
             cleanup_status=2
           fi
@@ -84,8 +89,7 @@ cleanup() {
       fi
     else
       if [ "$image_tag_publication_committed" -eq 1 ]; then
-        printf '%s\n' \
-          'Admitted web image was published; candidate cleanup is deferred.' >&2
+        report_unconfirmed_candidate_cleanup
       else
         cleanup_status=2
       fi
@@ -95,7 +99,8 @@ cleanup() {
   if ! rm -rf -- "$work_dir"; then
     if [ "$image_tag_publication_committed" -eq 1 ]; then
       printf '%s\n' \
-        'Admitted web image was published; source cleanup is deferred.' >&2
+        "Web image publication succeeded. Source cleanup remains unconfirmed: $work_dir." \
+        'Resolve the removal error before removing this private source workspace.' >&2
     else
       cleanup_status=2
     fi
@@ -108,7 +113,8 @@ cleanup() {
   fi
 
   if [ "$cleanup_status" -ne 0 ]; then
-    printf '%s\n' 'Admitted web image transaction cleanup failed.' >&2
+    printf '%s\n' 'Admitted web image transaction cleanup failed.' \
+      "Candidate image: $candidate_image" "Source workspace: $work_dir" >&2
     if [ "$status" -eq 0 ]; then status="$cleanup_status"; fi
   fi
   exit "$status"

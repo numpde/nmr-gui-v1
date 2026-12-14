@@ -46,6 +46,7 @@ class AdmittedWebImagePublicationTests(unittest.TestCase):
             "FAKE_FOREIGN_ID": FOREIGN_ID,
             "WEB_ADMITTED_REVISION_LABEL": REVISION_LABEL,
             "WEB_PUBLICATION_LABEL": PUBLICATION_LABEL,
+            "NMR_GUI_DOCKER_CONTEXT_NAME": "fixture-context",
         }
 
     def tearDown(self) -> None:
@@ -226,7 +227,31 @@ class AdmittedWebImagePublicationTests(unittest.TestCase):
 
         self.assertEqual(references.get(FINAL), CANDIDATE_ID)
         self.assertEqual(references.get(CANDIDATE), CANDIDATE_ID)
-        self.assertIn("candidate cleanup is deferred", result.stderr)
+        self.assertIn(CANDIDATE, result.stderr)
+        self.assertIn("make cleanup/images/preview DOCKER_CONTEXT=fixture-context", result.stderr)
+
+    def test_source_cleanup_failure_identifies_workspace_without_changing_publication_outcome(self) -> None:
+        (self.bin_dir / "rm").symlink_to(REPO_ROOT / "tests/integration/fake-rm-directory-cleanup.sh")
+        self.environment["FAKE_RM_ARGUMENTS"] = str(self.root / "rm-arguments")
+
+        for (publication, status, final_id) in ((FINAL, 0, CANDIDATE_ID), ("wrong", 2, PRIOR_ID)):
+            with self.subTest(publication=publication):
+                self.write_state(prior=True, publication=publication)
+                (publisher, work_dir) = self.snapshot_publisher()
+
+                result = subprocess.run(
+                    ["/bin/sh", str(publisher), CANDIDATE, FINAL, REVISION, str(work_dir)],
+                    env=self.environment,
+                    text=True,
+                    capture_output=True,
+                    check=False,
+                )
+
+                self.assertEqual(result.returncode, status, result.stderr)
+                self.assertEqual(self.read_state()["references"].get(FINAL), final_id)
+                self.assert_candidate_removed()
+                self.assertTrue(work_dir.exists())
+                self.assertIn(str(work_dir), result.stderr)
 
     def test_sigterm_after_tagging_rolls_back_and_preserves_signal_status(self) -> None:
         self.write_state(fault="block-after-tag", prior=True)

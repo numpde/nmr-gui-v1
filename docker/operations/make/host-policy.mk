@@ -178,7 +178,7 @@ define INIT_PROJECT_INSPECTION_WORKSPACE
 		trap '' INT TERM; \
 		if [ -n "$$inspection_directory" ]; then rm -rf -- "$$inspection_directory" || cleanup_status="$$?"; fi; \
 		if [ "$$cleanup_status" -ne 0 ]; then \
-			printf '%s\n' '$(1)' >&2 || true; \
+			printf '%s\n' '$(1)' "Inspection workspace: $$inspection_directory" >&2 || true; \
 			if [ "$$status" -eq 0 ]; then status="$$cleanup_status"; fi; \
 		fi; \
 		exit "$$status"; \

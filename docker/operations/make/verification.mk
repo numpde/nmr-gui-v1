@@ -40,7 +40,8 @@ runtime/compose/check:
 		trap '' INT TERM; \
 		if [ -n "$$rendered_configs" ]; then rm -rf "$$rendered_configs" || cleanup_status="$$?"; fi; \
 		if [ "$$cleanup_status" -ne 0 ]; then \
-			printf '%s\n' 'Compose check cleanup failed: rendered configuration files could not be removed.' >&2 || true; \
+			printf '%s\n' 'Compose check cleanup failed: rendered configuration files could not be removed.' \
+				"Rendered configurations: $$rendered_configs" >&2 || true; \
 			if [ "$$status" -eq 0 ]; then status="$$cleanup_status"; fi; \
 		fi; \
 		exit "$$status"; \

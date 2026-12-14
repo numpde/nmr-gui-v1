@@ -11,13 +11,15 @@ ln -s "$repo_root/tests/integration/fake-inspection-mktemp.sh" "$temporary_direc
 ln -s "$repo_root/tests/integration/fake-failing-docker.sh" "$temporary_directory/bin/docker"
 ln -s "$repo_root/tests/integration/fake-successful-make.sh" "$temporary_directory/bin/make"
 
-assert_failed_inspection_leaves_no_workspace() {
+assert_failed_inspection_cleanup() {
   local target=$1
   local expected_docker_call=$2
+  local cleanup_outcome=$3
   local artifact_root="$temporary_directory/artifacts"
   local docker_calls="$temporary_directory/docker-calls"
   local make_calls="$temporary_directory/make-calls"
   local mktemp_calls="$temporary_directory/mktemp-calls"
+  local stderr_file="$temporary_directory/inspection-stderr"
   /bin/rm -rf -- \
     "$artifact_root" \
     "$docker_calls" \
@@ -25,6 +27,10 @@ assert_failed_inspection_leaves_no_workspace() {
     "$mktemp_calls" \
     "$temporary_directory/mktemp-state"
   mkdir "$artifact_root"
+  /bin/rm -f -- "$temporary_directory/bin/rm"
+  if [[ $cleanup_outcome == failure ]]; then
+    ln -s "$repo_root/tests/integration/fake-rm-directory-cleanup.sh" "$temporary_directory/bin/rm"
+  fi
 
   set +e
   FAKE_DOCKER_CALLS="$docker_calls" \
@@ -32,10 +38,11 @@ assert_failed_inspection_leaves_no_workspace() {
   FAKE_MKTEMP_CALLS="$mktemp_calls" \
   FAKE_MKTEMP_ROOT="$artifact_root" \
   FAKE_MKTEMP_STATE="$temporary_directory/mktemp-state" \
+  FAKE_RM_ARGUMENTS="$temporary_directory/rm-arguments" \
     make --no-print-directory -f "$fixture" \
       REPO_ROOT="$repo_root" \
       FAKE_BIN="$temporary_directory/bin" \
-      "$target" >/dev/null 2>&1
+      "$target" >/dev/null 2>"$stderr_file"
   status=$?
   set -e
 
@@ -47,7 +54,12 @@ assert_failed_inspection_leaves_no_workspace() {
     [[ ! -e $make_calls ]]
   fi
   [[ $(< "$docker_calls") == "$expected_docker_call" ]]
-  [[ -z $(find "$artifact_root" -mindepth 1 -print -quit) ]]
+  if [[ $cleanup_outcome == failure ]]; then
+    [[ -d "$artifact_root/workspace" ]]
+    grep -Fxq "Inspection workspace: $artifact_root/workspace" "$stderr_file"
+  else
+    [[ -z $(find "$artifact_root" -mindepth 1 -print -quit) ]]
+  fi
   [[ ! -e "$temporary_directory/mktemp-state" ]]
 }
 
@@ -105,15 +117,17 @@ assert_admission_cleanup_failure() {
   fi
 }
 
-assert_failed_inspection_leaves_no_workspace \
-  test-integration-admission \
-  'compose config --format json'
-assert_failed_inspection_leaves_no_workspace \
-  test-project-ownership \
-  'ps --all --quiet --filter label=com.docker.compose.project=test-project'
-assert_failed_inspection_leaves_no_workspace \
-  test-integration-status \
-  'compose config --format json'
+for cleanup_outcome in success failure; do
+  assert_failed_inspection_cleanup \
+    test-integration-admission \
+    'compose config --format json' "$cleanup_outcome"
+  assert_failed_inspection_cleanup \
+    test-project-ownership \
+    'ps --all --quiet --filter label=com.docker.compose.project=test-project' "$cleanup_outcome"
+  assert_failed_inspection_cleanup \
+    test-integration-status \
+    'compose config --format json' "$cleanup_outcome"
+done
 assert_admission_cleanup_failure 0 successful-admission
 assert_admission_cleanup_failure 23 failed-admission
 

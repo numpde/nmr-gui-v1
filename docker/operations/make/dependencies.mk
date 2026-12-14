@@ -56,10 +56,14 @@ __npm-deps/update-package-lock:
 			if ! ( $(call ASSERT_PROJECT_RETIRED,,$(NPM_DEPS_UPDATE_PROJECT)) ); then workspace_retired=0; fi; \
 		fi; \
 		if [ "$$writer_uncertain" -eq 1 ]; then workspace_retired=0; fi; \
-		if [ -n "$$publish_tmp" ] && ! rm -f "$$publish_tmp"; then cleanup_status=2; fi; \
+		if [ -n "$$publish_tmp" ] && ! rm -f "$$publish_tmp"; then \
+			printf '%s\n' "Package-lock publication file cleanup failed: $$publish_tmp" >&2 || true; cleanup_status=2; \
+		fi; \
 		if [ "$$workspace_retired" -eq 0 ]; then \
 			printf '%s\n' "Package-lock workspace retained because teardown is unconfirmed: $$work_dir" >&2; cleanup_status=2; \
-		elif [ -n "$$work_dir" ] && ! rm -rf "$$work_dir"; then cleanup_status=2; fi; \
+		elif [ -n "$$work_dir" ] && ! rm -rf "$$work_dir"; then \
+			printf '%s\n' "Package-lock workspace cleanup failed: $$work_dir" >&2 || true; cleanup_status=2; \
+		fi; \
 		if [ "$$cleanup_status" -ne 0 ]; then \
 			printf '%s\n' 'Package-lock update cleanup failed.' >&2 || true; \
 		fi; \
@@ -173,7 +177,7 @@ define NPM_DEPS_BUILD_FROM_PACKAGE_LOCK_RECIPE
 		elif [ -n "$$work_dir" ] && ! rm -rf "$$work_dir"; then cleanup_status=2; fi; \
 		if [ "$$publication_committed" -eq 1 ]; then \
 			if [ "$$cleanup_status" -ne 0 ]; then \
-				printf '%s\n' 'Dependency image was published, but build cleanup was incomplete.' >&2; \
+				printf '%s\n' 'Dependency image was published, but build cleanup was incomplete.' "Build workspace: $$work_dir" >&2; \
 				if [ "$$status" -eq 0 ]; then status="$$cleanup_status"; fi; \
 			else \
 				case "$$status" in 130|143) status=0 ;; esac; \
