@@ -11,6 +11,14 @@ slices. Keep operational scratch ignored and remove it through its owner.
 
 Current result
 --------------
+Reopened again at 09:18 UTC on 2026-12-14 at the user's request. The closure
+below describes the preceding iteration. Keep the same criteria and recorded
+assessments while investigating additional concrete operator costs. Fresh
+reviewers again receive source and raw execution evidence, excluding this note.
+Source initialization behavior is awaiting the user's answer before any change.
+
+Previous iteration result
+-------------------------
 Reopened at 07:29 UTC on 2026-12-14 at the user's request to iterate toward
 9.5 or higher on every criterion. The earlier closure and ratings below are
 historical evidence, not acceptance of this renewed iteration. Criteria and
@@ -522,3 +530,23 @@ necessary operator grants explicitly. API pin and production deployment remain
 outside this pass. No push is performed. Reviewed task-only transcripts are
 released after their consumers finish; existing caches, admitted images, runtime
 records and the peer's separate evidence keep their owners and lifetimes.
+
+Next iteration: interrupted preparation retains completed work
+--------------------------------------------------------------
+The new panel found a distinct coordinator proof gap: individual owners cover
+their own interruption, and preparation covers cold/warm/failure cases, but the
+composed public preparation command lacked a signal-and-retry assertion between
+completed owners. Extend its existing leaf probe and fixture rather than adding
+a new harness. After each host-tool acquisition, selected base-image pull and
+npm-image build records completion, send an actual SIGTERM to that fake leaf.
+The public web preparation command must fail before later work, then the same
+command must finish with every acquisition performed exactly once in aggregate.
+A third warm invocation must perform no acquisitions.
+
+This proves the coordinator/owner handoff, not Docker's internal signal handling
+or an interruption inside an indivisible real owner. Ten focused preparation
+cases pass, including all five handoff checkpoints. Ruffer was applied to both
+changed Python files, and independent exact-diff review confirms the boundary
+and its limited claim. No production behavior, dependency or recovery state is
+added. The first local probe placed the signal before completion and failed the
+new assertions; correct it to signal only after persisting owner completion.

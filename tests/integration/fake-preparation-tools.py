@@ -4,6 +4,7 @@
 import json
 import os
 from pathlib import Path
+import signal
 import sys
 
 state_path = Path(os.environ["GUI_PREPARATION_STATE"])
@@ -58,3 +59,8 @@ else:
     raise SystemExit(f"Unexpected preparation tool: {tool}")
 
 state_path.write_text(json.dumps(state))
+
+if state.get("interrupt_after") == state["calls"][-1]:
+    del state["interrupt_after"]
+    state_path.write_text(json.dumps(state))
+    os.kill(os.getpid(), signal.SIGTERM)

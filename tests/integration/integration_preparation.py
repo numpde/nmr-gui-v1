@@ -113,6 +113,44 @@ class IntegrationPreparationTests(unittest.TestCase):
         self.assertEqual({PYTHON, NGINX}, {call[2] for call in self.acquisitions() if call[0] == "docker"})
         self.assertEqual(1, self.state()["calls"].count(["npm-build"]))
 
+    def test_interrupted_preparation_reuses_each_completed_owner_on_the_same_retry(self):
+        expected_acquisitions = [
+            ["acquire-host-tool"],
+            *(
+                ["docker", "pull", image]
+                for image in (NODE, PYTHON, NGINX)
+            ),
+            ["npm-build"],
+        ]
+
+        for checkpoint in expected_acquisitions:
+            with self.subTest(checkpoint=checkpoint):
+                self.write_state(images=[], calls=[], interrupt_after=checkpoint)
+                interrupted = self.run_make("integration/web/prepare")
+
+                self.assertNotEqual(0, interrupted.returncode)
+                state = self.state()
+
+                self.assertEqual(checkpoint, state["calls"][-1])
+                completed = self.acquisitions()
+                state["calls"] = []
+
+                self.write_state(**state)
+
+                retried = self.run_make("integration/web/prepare")
+
+                self.assertEqual(0, retried.returncode, retried.stderr)
+                self.assertCountEqual(expected_acquisitions, completed + self.acquisitions())
+
+                state = self.state()
+                state["calls"] = []
+
+                self.write_state(**state)
+                warm = self.run_make("integration/web/prepare")
+
+                self.assertEqual(0, warm.returncode, warm.stderr)
+                self.assertEqual([], self.acquisitions())
+
     def test_large_image_inventory_does_not_turn_a_warm_cache_into_acquisition(self):
         images = [
             NODE,
