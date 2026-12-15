@@ -453,7 +453,7 @@ describe("ColumnWorkspace", () => {
       selectedUpload: { select: vi.fn(), refresh: vi.fn() },
       uploadDeletion: { start: vi.fn(), retry: vi.fn(), interrupt: vi.fn(), discard: vi.fn() },
       uploadTransfer: { start: vi.fn(), retry: vi.fn(), retryAfterDiagnosis: vi.fn(), discard: vi.fn() },
-      notifications: { dismiss: dismissNotification, reportIssue: vi.fn(), showReference: vi.fn() },
+      notifications: { dismiss: dismissNotification, reportIssue: vi.fn(), showReference: vi.fn(), showHelp: vi.fn() },
       identity: {
         beginReplacement,
         forget: vi.fn(),
@@ -921,11 +921,10 @@ describe("ColumnWorkspace", () => {
       const information = within(column).getByRole("button", {
         name: `About ${title}`
       });
-      const tooltip = document.getElementById(
-        information.getAttribute("aria-describedby") ?? ""
+      fireEvent.click(information);
+      expect(commands.notifications.showHelp).toHaveBeenLastCalledWith(
+        expect.objectContaining({ title: `About ${title}`, description })
       );
-      expect(tooltip?.getAttribute("role")).toBe("tooltip");
-      expect(tooltip?.textContent).toBe(description);
     }
     loadProjectsForCredential.mockClear();
     selectProject.mockClear();
@@ -1848,11 +1847,11 @@ describe("ColumnWorkspace", () => {
     const providerInfo = within(providerCard).getByRole("button", {
       name: "About Reference provider"
     });
-    const providerTooltip = within(providerCard).getByRole("tooltip", { hidden: true });
     expect(providerInfo.tabIndex).toBe(0);
-    expect(providerInfo.getAttribute("aria-describedby"))
-      .toBe(providerTooltip.id);
-    expect(providerTooltip.textContent).toBe("Provider description");
+    fireEvent.click(providerInfo);
+    expect(commands.notifications.showHelp).toHaveBeenLastCalledWith(
+      expect.objectContaining({ title: "About Reference provider", description: "Provider description" })
+    );
     expect(within(providerCard).queryByText("About")).toBeNull();
     expect(within(providerCard).getByText("Last hello")).toBeTruthy();
     expect(within(providerCard).getByRole("time").getAttribute("datetime"))

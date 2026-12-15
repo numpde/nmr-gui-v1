@@ -212,6 +212,15 @@ describe("ResultViewer", () => {
     expect(resultDisclosureContent.compareDocumentPosition(resultDisclosure) &
       Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
     expect(await screen.findByText("hello")).toBeTruthy();
+    const information = screen.getByRole("button", { name: "About Molecule browser" });
+    await user.click(information);
+    const help = within(screen.getByRole("region", { name: "Notifications" }))
+      .getByRole("group", { name: "About Molecule browser" });
+    expect(within(help).getByText(/Enter a formula or SMILES/)).toBeTruthy();
+    expect(document.activeElement).toBe(help);
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(document.activeElement).toBe(information));
+    expect(screen.queryByRole("group", { name: "About Molecule browser" })).toBeNull();
   });
 
   it("retains a successful result while retrying failed Job details", async () => {

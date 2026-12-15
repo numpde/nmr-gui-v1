@@ -38,6 +38,20 @@ it("pauses reference expiry while Copy is focused and resumes after focus leaves
   expect(dismiss).toHaveBeenCalledExactlyOnceWith("reference");
 });
 
+it("keeps requested help after focus leaves while ordinary information still expires", () => {
+  vi.useFakeTimers();
+  const dismiss = vi.fn();
+  render(<><button>Continue editing</button><NotificationQueue restorePageFocus={vi.fn()} dismiss={dismiss}
+    queue={[
+      { id: "help", kind: "help", help: { title: "About Projects", description: "A project groups related jobs." }, tone: "info" },
+      { id: "update", message: "The GUI has changed.", tone: "info" }
+    ]} /></>);
+  act(() => screen.getByRole("button", { name: "Continue editing" }).focus());
+  act(() => vi.advanceTimersByTime(60_000));
+  expect(dismiss).toHaveBeenCalledExactlyOnceWith("update");
+  expect(screen.getByRole("group", { name: "About Projects" })).toBeTruthy();
+});
+
 it.each(["copy", "dismiss"] as const)("recovers focus when a reference %s control is evicted by an ordinary outcome", async owner => {
   const reference: Notification = { id: "reference", kind: "reference", reference: { label: "Job reference", value: "job:exact" }, tone: "info" };
   const queue: readonly Notification[] = [reference, ...["one", "two", "three"].map(id => ({ id, message: `${id} failed.`, tone: "error" as const }))];

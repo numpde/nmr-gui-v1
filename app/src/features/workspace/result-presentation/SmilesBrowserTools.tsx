@@ -4,7 +4,7 @@ import {
 } from "react";
 
 import { CopyValueButton } from "../../../ui/CopyValueButton";
-import { InformationTooltip } from "../InformationTooltip";
+import { InformationButton } from "../InformationButton";
 import {
   MoleculeLoadingIndicator,
   MoleculeStructure
@@ -116,7 +116,6 @@ export function SmilesBrowserTools({
   headingLevel?: 2 | 4;
 }) {
   const headingId = useId();
-  const informationId = useId();
   const filterStatusId = useId();
   const Heading = headingLevel === 2 ? "h2" : "h4";
   const candidates = useMemo(
@@ -335,10 +334,9 @@ export function SmilesBrowserTools({
     <section className="result-postprocessing" aria-labelledby={headingId}>
       <div className="result-postprocessing-heading">
         <Heading id={headingId}>{RESULT_TOOL_LABELS.moleculeBrowser}</Heading>
-        <InformationTooltip
+        <InformationButton
           description={MOLECULE_BROWSER_INPUT_HINT}
           label={RESULT_TOOL_LABELS.moleculeBrowser}
-          tooltipId={informationId}
         />
       </div>
       {candidates === undefined ? (

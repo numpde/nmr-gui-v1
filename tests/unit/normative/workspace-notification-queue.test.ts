@@ -72,3 +72,27 @@ it("evicts the oldest transient info without discarding an error", () => {
   expect(enqueueNotification(queue, { id: "new", message: "Saved.", tone: "success" }))
     .toEqual([error, queue[2], queue[3], { id: "new", message: "Saved.", tone: "success" }]);
 });
+
+it("replaces requested help without accumulating panels or removing other outcomes", () => {
+  const error: Notification = { id: "error", message: "Failed.", tone: "error" };
+  const help: Notification = { id: "projects", kind: "help", help: { title: "About Projects", description: "Related jobs." }, tone: "info" };
+  const repeated: Notification = { ...help, id: "projects-again" };
+  const next: Notification = { id: "jobs", kind: "help", help: { title: "About Jobs", description: "Analysis input." }, tone: "info" };
+  const queue = enqueueNotification([error, help], repeated);
+  expect(queue).toEqual([error, repeated]);
+  expect(enqueueNotification(queue, next)).toEqual([error, next]);
+});
+
+it("protects open help and errors from background reports and reference inspection", () => {
+  const help: Notification = { id: "help", kind: "help", help: { title: "About Projects", description: "Related jobs." }, tone: "info" };
+  const errors: readonly Notification[] = ["a", "b", "c"].map(id => ({ id, message: "Failed.", tone: "error" }));
+  const retained = [help, ...errors];
+  const queue = ["one", "two", "three", "four", "five"].reduce(
+    (current, id) => enqueueNotification(current, { id, message: "Updated.", tone: "info" }),
+    retained as readonly Notification[]
+  );
+  expect(queue).toEqual([...retained, { id: "five", message: "Updated.", tone: "info" }]);
+  const reference: Notification = { id: "reference", kind: "reference", reference: { label: "Job reference", value: "job:exact" }, tone: "info" };
+  expect(enqueueNotification(queue, reference)).toEqual([...retained, reference]);
+  expect(dismissNotification(queue, help.id)).toEqual([...errors, { id: "five", message: "Updated.", tone: "info" }]);
+});
