@@ -68,6 +68,8 @@ export function InformationTooltip({
     const trackOpenHelp = (event: Event) => {
       stopTracking();
       if ((event as ToggleEvent).newState === "open") {
+        const control = trigger.current;
+        if (control !== null) placeHelp(control, help);
         window.addEventListener("resize", reposition);
         document.addEventListener("scroll", reposition, true);
         layoutObserver = new ResizeObserver(reposition);
@@ -84,10 +86,7 @@ export function InformationTooltip({
   }, []);
 
   function show() {
-    if (trigger.current && tooltip.current) {
-      placeHelp(trigger.current, tooltip.current);
-      tooltip.current.showPopover();
-    }
+    tooltip.current?.showPopover();
   }
 
   function hide(event: FocusEvent | MouseEvent) {
@@ -118,17 +117,18 @@ export function InformationTooltip({
     <circle className="column-information__dot" cx="8" cy="4.75" r="0.75" />
   </svg>;
 
+  // Activation must show help: hover or focus may already have opened it.
   return <>
     {href === undefined ? (
-      <span
+      <button
         {...interaction}
         ref={element => { trigger.current = element; }}
         className="column-information__trigger"
-        role="img"
-        tabIndex={0}
+        type="button"
+        {...{ popovertarget: tooltipId, popovertargetaction: "show" }}
         aria-label={`About ${label}`}
         aria-describedby={tooltipId}
-      >{icon}</span>
+      >{icon}</button>
     ) : (
       <a
         {...interaction}

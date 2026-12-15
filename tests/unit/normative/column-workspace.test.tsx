@@ -918,7 +918,7 @@ describe("ColumnWorkspace", () => {
       WORKSPACE_COLUMN_DEFINITIONS
     )) {
       const column = screen.getByRole("region", { name: title });
-      const information = within(column).getByRole("img", {
+      const information = within(column).getByRole("button", {
         name: `About ${title}`
       });
       const tooltip = document.getElementById(
@@ -1845,7 +1845,7 @@ describe("ColumnWorkspace", () => {
     })).getByRole("article");
     expect(within(providerCard).getByText("Reference provider")).toBeTruthy();
     expect(within(providerCard).getByText("Attached")).toBeTruthy();
-    const providerInfo = within(providerCard).getByRole("img", {
+    const providerInfo = within(providerCard).getByRole("button", {
       name: "About Reference provider"
     });
     const providerTooltip = within(providerCard).getByRole("tooltip", { hidden: true });
