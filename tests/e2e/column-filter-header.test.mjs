@@ -91,11 +91,13 @@ for (const browserType of workspaceBrowsers) {
         else await page.getByRole("option", { name: "nmr" }).click();
         assert.equal(await field.inputValue(), "nmr");
         await trigger.waitFor({ state: "detached" });
+        // Establish closure before checking whether refocus reopens the accepted choice.
+        await page.getByRole("listbox").waitFor({ state: "detached" });
         assert.equal(await trigger.count(), 0, `${method}: a chosen suggestion hides the dropdown button`);
         await field.press("Escape");
         await field.focus();
         await field.press("ArrowDown");
-        assert.equal(await page.getByRole("listbox").count(), 0, "refocusing does not reopen an unedited choice");
+        assert.equal(await page.getByRole("listbox").count(), 0, `${method}: refocusing does not reopen an unedited choice`);
         await field.press("End");
         await field.press("Backspace");
         assert.equal(await field.inputValue(), "nm", "the first edit changes the accepted text");
