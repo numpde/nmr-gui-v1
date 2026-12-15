@@ -5,6 +5,7 @@ import hashlib
 import os
 from pathlib import Path
 import signal
+import shlex
 import socket
 import subprocess
 import sys
@@ -154,6 +155,55 @@ class LocalDockerLockTests(unittest.TestCase):
 
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout, "123\n")
+
+    def test_public_contract_generation_excludes_source_writers_on_other_engines(self) -> None:
+        ready = self.root / "generation-ready"
+        makefile = self.root / "generation.mk"
+        probe = shlex.join([
+            sys.executable, "-c",
+            "from pathlib import Path; import sys; Path(sys.argv[1]).touch(); sys.stdin.read(1)",
+            str(ready),
+        ])
+        makefile.write_text(
+            f"include {REPO_ROOT}/Makefile\n"
+            f"override LOCAL_DOCKER_LOCK := {sys.executable} {LOCKER}\n"
+            "override HOST_TOOLS := true\n"
+            "guard-api-contract-unmounted:\n\t@true\n"
+            f"_api-contract/generate:\n\t@{probe}\n"
+        )
+        generator = subprocess.Popen(
+            ["make", "--no-print-directory", "-f", str(makefile), "api-contract/generate",
+             f"MAKE=make --no-print-directory -f {makefile}"],
+            cwd=REPO_ROOT, env=self.environment, text=True,
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True,
+        )
+        try:
+            deadline = time.monotonic() + 5
+            while not ready.exists() and generator.poll() is None and time.monotonic() < deadline:
+                time.sleep(0.01)
+            if not ready.exists():
+                errors = "Timed out waiting for the output fixture"
+                if generator.poll() is not None:
+                    _, errors = generator.communicate(timeout=5)
+                self.fail(f"Public generation did not reach its output owner: {errors}")
+            with socket.socket(socket.AF_UNIX) as other_engine:
+                other_endpoint = self.root / "other-engine.sock"
+                other_engine.bind(str(other_endpoint))
+                writer = self.run_locker(
+                    "npm-deps-worktree", "--timeout", "0.2", "--", sys.executable, "-c", "pass",
+                    environment={**self.environment, "FAKE_DOCKER_ENDPOINT": f"unix://{other_endpoint}"},
+                )
+            self.assertEqual(2, writer.returncode, writer.stderr)
+            self.assertIn("npm-deps-worktree", writer.stderr)
+            self.assertIn("Timed out", writer.stderr)
+        finally:
+            try:
+                _, errors = generator.communicate(input="x" if generator.poll() is None else None, timeout=5)
+            except subprocess.TimeoutExpired:
+                os.killpg(generator.pid, signal.SIGKILL)
+                generator.communicate(timeout=5)
+                raise
+        self.assertEqual(0, generator.returncode, errors)
 
     def tearDown(self) -> None:
         self.socket.close()

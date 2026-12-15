@@ -2712,8 +2712,6 @@ describe("repository shape", () => {
     expect(compose).not.toContain("api-contract-check-generated:");
 
     const makefile = readMakefile();
-    expect(makeLogicalRecipeForTarget(makefile, "api-contract/generate"))
-      .toContain("RUN_WITH_NPM_DEPS_IMAGE_LOCK");
     expect(makeLogicalRecipeForTarget(makefile, "api-contract/check-generated"))
       .toContain("RUN_WITH_NPM_DEPS_IMAGE_LOCK");
     expect(makeLogicalRecipeForTarget(makefile, "_api-contract/check-generated"))

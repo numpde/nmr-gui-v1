@@ -3,6 +3,7 @@
 .PHONY: api-source/update _api-source/update _api-source/update-with-npm-lock integration/dev-local/api-source/update
 .PHONY: integration/dev/api-source/update integration/web/api-source/update
 .PHONY: _integration/dev-local/check-api-contract _integration/dev/check-api-contract _integration/web/check-api-contract
+.PHONY: _api-contract/generate-with-npm-lock
 
 integration/dev-local/api-source/update integration/dev/api-source/update integration/web/api-source/update: api-source/update
 
@@ -35,6 +36,10 @@ guard-api-contract-generated-output:
 	}
 
 api-contract/generate: guard-non-root-host-writes guard-api-contract-generated-output guard-npm-deps-build-fingerprint-valid guard-host-output-tools
+	@$(LOCAL_DOCKER_LOCK) npm-deps-worktree -- \
+		$(MAKE) --no-print-directory _api-contract/generate-with-npm-lock
+
+_api-contract/generate-with-npm-lock:
 	$(call RUN_WITH_NPM_DEPS_IMAGE_LOCK,_api-contract/generate)
 
 _api-contract/generate: guard-api-contract-unmounted

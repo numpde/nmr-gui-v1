@@ -139,6 +139,15 @@ commit the preparation, then run GUI validation and signed workflow checks
 before deployment. A failed preparation retains its changes for inspection.
 Production deployment continues to require a clean checkout.
 
+If contract generation fails after importing the candidate, do not rerun the
+source update against its uncommitted changes. Confirm the retained API checkout
+is clean and still at the requested revision, fix the reported cause, then run
+`make api-contract/generate` and `make api-contract/check-generated` with the same
+`DOCKER_CONTEXT`. Generation shares the source-update worktree lock, including
+across selected engines. Review the API revision and complete diff before
+committing and qualifying. Fetch or checkout failures require inspecting the
+retained source first and do not establish a candidate ready for generation.
+
 The edge interface declares the same preparation through
 `integration/{topology}/api-source/update`. Its `accepted_source_inputs` are Make
 command-line assignments, distinct from the existing topology environment.

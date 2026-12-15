@@ -1054,3 +1054,28 @@ and resource removal while keeping routine stdout quiet. Fault tests reject
 the previous suppression and verify all four down failures and network removal
 causes reach the operator. The full 12-test fixture suite passes again. The
 independent diff audit finds no blocker. Native daemon proof remains unclaimed.
+
+API generation recovery
+-----------------------
+Generation-specific failure now names the retained API revision and the existing
+public generate/check commands. Fetch failures do not receive regeneration advice.
+Recovery requires inspecting the clean retained candidate and reviewing the pin
+and generated diff before committing and qualifying. No reset or automatic resume
+protocol is introduced.
+
+The recovery review exposes a source-writer race across engines: public generation
+holds only the engine-specific dependency lock. The public generator now takes
+the existing host worktree lease before that lock, matching source update.
+The updater still invokes the private generation body under its existing leases.
+The public-entrypoint regression fails against the old owner because another
+engine admits a source writer during generation. It passes after the repair.
+The superseded literal wrapper-shape assertion is removed.
+
+Fourteen host lock tests and 24 disposable Git source-admission tests pass.
+The maintained tests/repo-checks lane passes its host preflights, 11 rendered
+Compose checks, 61 selected repository-shape cases and 118 Python policy cases.
+The returning reviewer scores C4 9; a fresh reviewer scores this recovery slice
+C2/C3/C4/C7 10/10 each. Both actual-diff audits find no blocker. The difference
+in scope and confidence remains recorded rather than averaged. No whole-repo
+rating, real API adoption, browser assessment or deployment follows from this
+tooling evidence.

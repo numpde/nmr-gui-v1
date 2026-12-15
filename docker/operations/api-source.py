@@ -186,7 +186,17 @@ def update(gui_root: Path, source_repository: Path, candidate_revision: str) -> 
         )
 
         git(api_dependency, "checkout", "--detach", api_commit)
-        run_make("_api-contract/generate")
+        try:
+            run_make("_api-contract/generate")
+        except subprocess.CalledProcessError:
+            print(
+                f"Contract generation failed for API {api_commit}. Retained checkout: {api_dependency}.\n"
+                "Confirm this checkout is clean and still at that revision. After correcting the reported cause, "
+                "run make api-contract/generate with the same DOCKER_CONTEXT, then make api-contract/check-generated. "
+                "Review and commit the intended API pin and generated sources before qualification.",
+                file=sys.stderr,
+            )
+            raise
         clean_checkout(api_dependency, api_commit)
     except (ValueError, OSError, subprocess.CalledProcessError):
         print(

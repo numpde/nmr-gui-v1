@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 import hashlib
 import io
 import json
@@ -333,9 +333,11 @@ class ApiSourceTests(unittest.TestCase):
         self.git(self.api, "config", "url.ssh://unavailable.invalid/API.git.insteadOf", str(candidate.resolve()))
         (_, commands) = self.update_commands(candidate, artifact)
 
-        with commands, self.assertRaisesRegex(ValueError, "transport.*not allowed"):
+        recovery = io.StringIO()
+        with commands, redirect_stderr(recovery), self.assertRaisesRegex(ValueError, "transport.*not allowed"):
             source.update(self.root, candidate, candidate_commit)
 
+        self.assertNotIn("make api-contract/generate", recovery.getvalue())
         self.assertEqual(self.initial, source.resolve_commit(self.api, "HEAD"))
         self.assertEqual(self.initial, source.staged_pin(self.root))
         self.assertEqual("old API contract", artifact.read_text())
@@ -443,9 +445,13 @@ class ApiSourceTests(unittest.TestCase):
         (candidate, candidate_commit, artifact) = self.prepare_cold_update()
         (_, commands) = self.update_commands(candidate, artifact, cold=True, failure=True)
 
-        with commands, self.assertRaises(subprocess.CalledProcessError):
+        recovery = io.StringIO()
+        with commands, redirect_stderr(recovery), self.assertRaises(subprocess.CalledProcessError):
             source.update(self.root, candidate, candidate_commit)
 
+        self.assertIn(candidate_commit, recovery.getvalue())
+        self.assertIn("make api-contract/generate", recovery.getvalue())
+        self.assertIn("make api-contract/check-generated", recovery.getvalue())
         self.assertEqual(candidate_commit, source.resolve_commit(self.api, "HEAD"))
         self.assertEqual("new API contract", artifact.read_text())
         self.assertEqual(self.initial, source.staged_pin(self.root))
@@ -563,9 +569,13 @@ class ApiSourceTests(unittest.TestCase):
         (candidate, candidate_commit, artifact) = self.prepare_update()
         (calls, commands) = self.update_commands(candidate, artifact, failure=True)
 
-        with commands, self.assertRaises(subprocess.CalledProcessError):
+        recovery = io.StringIO()
+        with commands, redirect_stderr(recovery), self.assertRaises(subprocess.CalledProcessError):
             source.update(self.root, candidate, candidate_commit)
 
+        self.assertIn(candidate_commit, recovery.getvalue())
+        self.assertIn("make api-contract/generate", recovery.getvalue())
+        self.assertIn("make api-contract/check-generated", recovery.getvalue())
         self.assertEqual(["guard-api-contract-unmounted", "_api-contract/generate"], calls)
         self.assertEqual(candidate_commit, self.git(self.api, "rev-parse", "HEAD"))
         self.assertEqual("new API contract", artifact.read_text())
