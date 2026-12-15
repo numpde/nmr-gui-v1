@@ -1040,7 +1040,7 @@ Rehearsal repair uses successful inventory for absence, captures the created
 network ID, refuses missing/replaced/multiple identities, and removes only the
 recorded ID. Unconfirmed teardown retains the workspace and reports context,
 network identity and project names. Primary failure and interruption statuses
-survive cleanup failure. Existing teardown owners and caches remain unchanged.
+survive cleanup failure. Existing teardown owners and cache policy remain unchanged.
 
 Eight new fault cases fail against the original script. The repaired public-script
 fixture passes all 12 tests, including INT/TERM delivered to the explicitly
@@ -1087,3 +1087,59 @@ two supported choices. The former Bash brace expansion selected all three
 topologies despite describing preparation for one. Make help exits zero.
 Independent review finds no blocker and revises scoped C1 from 9 to 10. The
 README and external wizard consent contract remain unchanged.
+
+Executed GUI assessment
+-----------------------
+The public browser lane passes 102 selected GUI tests and its separate 41-test
+molecule-rendering phase. Chromium and Firefox exercise selection, exact copying,
+reference-toast reachability, readback uncertainty, drafts, refresh admission,
+keyboard controls, theme contrast, nested scrolling and pre-script theme paint.
+The depiction phase also exercises WebKit and matches the approved references.
+Application source and the API pin are unchanged by these repairs.
+
+Selection uses BROWSER_TEST_ARGUMENTS with these existing tests/e2e files:
+opaque-identifier.test.mjs, resource-refresh.test.mjs,
+mutation-readback-feedback.test.mjs, theme-contrast.test.mjs,
+theme-startup.test.mjs, column-scroll-containment.test.mjs,
+column-filter-performance.test.mjs, description-editor-layout.test.mjs,
+card-text-selection.test.mjs.
+
+The 60-card Chromium workload restores 59 cards with 96 ms clearing-to-paint,
+435 layouts and 0.044199 seconds in layout. This is one diagnostic laboratory
+run, not field INP or a representative scientific-workload benchmark.
+The product critic assigns P1/P2/P3/P4/P5 9/9/9/9/8. Remaining deductions concern
+workflow and content breadth, assistive-technology evidence and performance
+measurement beyond this Chromium workload. Human usability and scientific
+interpretation remain separately unassessed. No product change is justified
+solely to raise those scores.
+
+Native rehearsal at 1afa16fa
+---------------------------
+The maintained tests/integration-runtime owner exits zero on nmr-app through
+all three topologies. It exercises failed Vite startup and recovery, interrupted
+startup followed by explicit retirement, repeated convergence, public contract
+generation, mounted-consumer refusal, foreign-owner refusal, image lifecycle
+checks, foreground solo stop and a containerless solo-network teardown.
+
+Successful final inventory reports no containers, networks or volumes for this
+exact rehearsal identity. Its private workspace is removed. Before/after
+inspection of the twelve selected normal local API/GUI containers finds the
+same IDs, images, start times, restart counts and persistent-mount identities.
+These comparisons stayed in memory rather than another evidence directory.
+This qualifies the prepared-cache local rehearsal, not an empty machine,
+production deployment, a changed API pin or universal GUI behavior.
+
+Remaining ownership limit
+-------------------------
+The final ownership review scores C2/C3/C7 7/9/9. The active-source guard checks
+only the selected Docker engine and can miss a GUI using this checkout on a
+different engine. This is an inferred configuration risk, not an observed
+failure in the qualified workflow. Source-writer serialization does not prove
+cross-engine consumer exclusion. The native cleanup reviewer scores C5/C6 9/10,
+with complete image/build-cache preservation outside the recorded inventory.
+
+A disposable read-only container probe confirms that a shared directory lock
+can exclude a host writer and release automatically on exit. No runtime lease
+change is implemented. The proposal is deferred because the demonstrated
+workflow uses separate checkouts and the extra mechanism has not earned its
+complexity. No whole-repository 9.5+ acceptance is claimed.
