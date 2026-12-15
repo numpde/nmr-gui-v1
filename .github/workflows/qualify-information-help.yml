@@ -1,0 +1,44 @@
+name: Qualify information help fixture
+
+on:
+  push:
+    branches:
+      - qualify/info-help-fixture-20261215
+
+permissions:
+  contents: read
+
+env:
+  DOCKER_CONTEXT: default
+
+jobs:
+  regenerate:
+    name: Render molecule references with shared help host
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out the candidate
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+      - name: Read pinned API revision
+        id: api-revision
+        run: printf 'sha=%s\n' "$(git rev-parse HEAD:upstream/nmr-api)" >> "$GITHUB_OUTPUT"
+      - name: Check out pinned API source
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          repository: numpde/nmr-api-v1
+          ref: ${{ steps.api-revision.outputs.sha }}
+          path: upstream/nmr-api
+          ssh-key: ${{ secrets.NMR_API_READONLY_DEPLOY_KEY }}
+          persist-credentials: false
+      - name: Pull Docker base images
+        run: make docker/base-images/pull
+      - name: Prepare host tools
+        run: make host-tools/prepare
+      - name: Render candidate references and receipt
+        run: make tests/depiction-references/update
+      - name: Check approved images are unchanged
+        run: git diff --exit-code -- ':(glob)tests/e2e/fixtures/molecule-structure/references/**/*.png'
+      - name: Record the generated receipt
+        run: cat tests/e2e/fixtures/molecule-structure/references/receipt.json
