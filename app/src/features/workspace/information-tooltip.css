@@ -6,16 +6,20 @@
   width: 1em;
   height: 1em;
   margin-inline-start: 0.3em;
+  appearance: none;
+  padding: 0;
+  border: 0;
+  background: transparent;
   color: var(--color-text-muted);
+  font: inherit;
   font-weight: 700;
   line-height: 1;
   vertical-align: calc(0.5cap - 0.5em);
-  cursor: help;
+  cursor: pointer;
 }
 
 .column-information__trigger[href] {
   text-decoration: none;
-  cursor: pointer;
 }
 
 .column-information__trigger svg {

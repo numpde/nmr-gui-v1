@@ -2,6 +2,7 @@ import { openRenderedPage, seedRecentlySeenWelcome } from "./returning-visitor-f
 import assert from "node:assert/strict";
 import test from "node:test";
 import { workspaceBrowsers } from "./workspace-browsers.mjs";
+import { chromium, webkit } from "playwright";
 
 const origin = "http://127.0.0.1:8080";
 const viewer = `/v1b/jobs/job:layout/analysis-results/analysis_result:sha256:${"a".repeat(64)}#credential=credential:user:key:v1:bafbf632504ce0b3ae04c2bb2e70ec528e1d1e53cdad617bd7465f8834f07310`;
@@ -19,6 +20,44 @@ async function assertHelpFits(page, tooltip) {
 }
 
 for (const browserType of workspaceBrowsers) {
+  test(`${browserType.name()}: help stays open after clicking and reopens with keyboard activation`, { timeout: 30_000 }, async () => {
+    const browser = await browserType.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 390, height: 320 } });
+      await seedRecentlySeenWelcome(page);
+      await openRenderedPage(page, "http://127.0.0.1:5177/v1b");
+      await page.evaluate(async () => {
+        const fixture = await import("/tests/e2e/fixtures/layout-containment.tsx");
+        fixture.showTooltip("top-left", "Help remains available after activation.", false);
+      });
+      const trigger = page.locator(".column-information__trigger");
+      const tooltip = page.locator("#fixture-help");
+      const outside = page.getByRole("button", { name: "Outside", exact: true });
+
+      // Use a real click: hover/focus alone miss native popover dismissal
+      // between pointer-down and activation.
+      await trigger.click();
+      await tooltip.waitFor({ state: "visible", timeout: 5_000 });
+      await assertHelpFits(page, tooltip);
+      await trigger.click();
+      assert.equal(await tooltip.isVisible(), true, "Activating visible help must keep it readable");
+      await outside.click();
+      await tooltip.waitFor({ state: "hidden", timeout: 5_000 });
+
+      await trigger.focus();
+      await tooltip.waitFor({ state: "visible", timeout: 5_000 });
+      await page.keyboard.press("Escape");
+      await tooltip.waitFor({ state: "hidden", timeout: 5_000 });
+      for (const key of ["Enter", "Space"]) {
+        assert.equal(await trigger.evaluate(element => document.activeElement === element), true);
+        await page.keyboard.press(key);
+        await tooltip.waitFor({ state: "visible", timeout: 5_000 });
+        await page.keyboard.press("Escape");
+        await tooltip.waitFor({ state: "hidden", timeout: 5_000 });
+      }
+    } finally { await browser.close(); }
+  });
+
   test(`${browserType.name()}: visually hidden state labels never enlarge ancestor scrollports`, { timeout: 60_000 }, async () => {
     const browser = await browserType.launch();
     try {
@@ -336,6 +375,39 @@ for (const browserType of workspaceBrowsers) {
             `${path} must fit its usable width at ${width}px: ${JSON.stringify(extent)}`);
         }
       }
+    } finally { await browser.close(); }
+  });
+}
+
+for (const browserType of [chromium, webkit]) {
+  test(`${browserType.name()}: touch opens help and tapping outside dismisses it`, { timeout: 30_000 }, async () => {
+    const browser = await browserType.launch();
+    try {
+      const page = await browser.newPage({
+        hasTouch: true,
+        isMobile: true,
+        viewport: { width: 390, height: 844 }
+      });
+      await seedRecentlySeenWelcome(page);
+      await openRenderedPage(page, "http://127.0.0.1:5177/v1b");
+      await page.evaluate(async () => {
+        const fixture = await import("/tests/e2e/fixtures/layout-containment.tsx");
+        fixture.showTooltip("top-left", "Help remains available after a tap.", false);
+      });
+      const trigger = page.locator(".column-information__trigger");
+      const tooltip = page.locator("#fixture-help");
+      const outside = page.getByRole("button", { name: "Outside", exact: true });
+
+      await trigger.tap();
+      await tooltip.waitFor({ state: "visible", timeout: 5_000 });
+      await assertHelpFits(page, tooltip);
+      await trigger.tap();
+      assert.equal(await tooltip.isVisible(), true, "A second tap must not immediately dismiss the help");
+      await outside.tap();
+      await tooltip.waitFor({ state: "hidden", timeout: 5_000 });
+      await trigger.tap();
+      await tooltip.waitFor({ state: "visible", timeout: 5_000 });
+      await assertHelpFits(page, tooltip);
     } finally { await browser.close(); }
   });
 }
