@@ -8,6 +8,7 @@ context="${DOCKER_CONTEXT:?Set DOCKER_CONTEXT to a local context}"
 run_nonce="$(python3 -I -B -c 'import secrets; print(secrets.token_hex(6))')"
 suffix="$$-$run_nonce"
 network="nmr-gui-rehearsal-$suffix"
+network_id=""
 dev_local_project="nmr-gui-rehearsal-dev-local-$suffix"
 dev_project="nmr-gui-rehearsal-dev-$suffix"
 web_project="nmr-gui-rehearsal-web-$suffix"
@@ -76,6 +77,10 @@ run_cleanup() {
   return "$cleanup_result"
 }
 
+network_ids() {
+  DOCKER_CONTEXT="$context" docker network ls --no-trunc --quiet --filter "name=^$1$"
+}
+
 assert_admission_left_no_daemon_state() {
   for project in "$dev_local_project" "$dev_project" "$web_project"; do
     containers="$(DOCKER_CONTEXT="$context" docker ps --all --quiet \
@@ -85,7 +90,8 @@ assert_admission_left_no_daemon_state() {
       exit 1
     fi
   done
-  if DOCKER_CONTEXT="$context" docker network inspect "$network" >/dev/null 2>&1; then
+  networks="$(network_ids "$network")"
+  if [ -n "$networks" ]; then
     printf '%s\n' 'Admission created the coordinator-owned edge network.' >&2
     exit 1
   fi
@@ -117,45 +123,45 @@ cleanup() {
   fi
   foreground_up_log=""
   if [ -n "$cleanup_plan" ]; then rm -f -- "$cleanup_plan" || cleanup_status=1; fi
-  run_make integration/dev-local/down >/dev/null 2>&1 || cleanup_status=1
-  run_make integration/dev/down >/dev/null 2>&1 || cleanup_status=1
-  run_make integration/web/down >/dev/null 2>&1 || cleanup_status=1
-  run_make dev/solo/down >/dev/null 2>&1 || cleanup_status=1
+  run_make integration/dev-local/down >/dev/null || cleanup_status=1
+  run_make integration/dev/down >/dev/null || cleanup_status=1
+  run_make integration/web/down >/dev/null || cleanup_status=1
+  run_make dev/solo/down >/dev/null || cleanup_status=1
   if [ -n "$foreign_container" ]; then
-    DOCKER_CONTEXT="$context" docker rm --force "$foreign_container" >/dev/null 2>&1 || cleanup_status=1
+    DOCKER_CONTEXT="$context" docker rm --force "$foreign_container" >/dev/null || cleanup_status=1
   fi
   if [ -n "$foreign_volume" ]; then
-    DOCKER_CONTEXT="$context" docker volume rm --force "$foreign_volume" >/dev/null 2>&1 || cleanup_status=1
+    DOCKER_CONTEXT="$context" docker volume rm --force "$foreign_volume" >/dev/null || cleanup_status=1
   fi
   if [ -n "$foreign_admitted_tag" ]; then
-    DOCKER_CONTEXT="$context" docker image rm --no-prune "$foreign_admitted_tag" >/dev/null 2>&1 || cleanup_status=1
+    DOCKER_CONTEXT="$context" docker image rm --no-prune "$foreign_admitted_tag" >/dev/null || cleanup_status=1
   fi
   if [ -n "$candidate_admitted_tag" ]; then
-    DOCKER_CONTEXT="$context" docker image rm --no-prune "$candidate_admitted_tag" >/dev/null 2>&1 || cleanup_status=1
+    DOCKER_CONTEXT="$context" docker image rm --no-prune "$candidate_admitted_tag" >/dev/null || cleanup_status=1
   fi
   if [ -n "$publication_fixture_container" ]; then
-    DOCKER_CONTEXT="$context" docker rm --force "$publication_fixture_container" >/dev/null 2>&1 || cleanup_status=1
+    DOCKER_CONTEXT="$context" docker rm --force "$publication_fixture_container" >/dev/null || cleanup_status=1
   fi
   if [ -n "$stale_admitted_image" ]; then
-    DOCKER_CONTEXT="$context" docker image rm --no-prune "$stale_admitted_image" >/dev/null 2>&1 || cleanup_status=1
+    DOCKER_CONTEXT="$context" docker image rm --no-prune "$stale_admitted_image" >/dev/null || cleanup_status=1
   fi
   if [ -n "$malformed_admitted_image" ]; then
-    DOCKER_CONTEXT="$context" docker image rm --no-prune "$malformed_admitted_image" >/dev/null 2>&1 || cleanup_status=1
+    DOCKER_CONTEXT="$context" docker image rm --no-prune "$malformed_admitted_image" >/dev/null || cleanup_status=1
   fi
   if [ -n "$npm_deps_fixture_container" ]; then
-    DOCKER_CONTEXT="$context" docker rm --force "$npm_deps_fixture_container" >/dev/null 2>&1 || cleanup_status=1
+    DOCKER_CONTEXT="$context" docker rm --force "$npm_deps_fixture_container" >/dev/null || cleanup_status=1
   fi
   if [ -n "$obsolete_npm_deps_image" ]; then
-    DOCKER_CONTEXT="$context" docker image rm --no-prune "$obsolete_npm_deps_image" >/dev/null 2>&1 || cleanup_status=1
+    DOCKER_CONTEXT="$context" docker image rm --no-prune "$obsolete_npm_deps_image" >/dev/null || cleanup_status=1
   fi
   if [ -n "$npm_deps_fixture_alias" ]; then
-    DOCKER_CONTEXT="$context" docker image rm --no-prune "$npm_deps_fixture_alias" >/dev/null 2>&1 || cleanup_status=1
+    DOCKER_CONTEXT="$context" docker image rm --no-prune "$npm_deps_fixture_alias" >/dev/null || cleanup_status=1
   fi
   if [ -n "$orphan_npm_deps_candidate" ]; then
-    DOCKER_CONTEXT="$context" docker image rm --no-prune "$orphan_npm_deps_candidate" >/dev/null 2>&1 || cleanup_status=1
+    DOCKER_CONTEXT="$context" docker image rm --no-prune "$orphan_npm_deps_candidate" >/dev/null || cleanup_status=1
   fi
   if [ -n "$malformed_npm_deps_candidate" ]; then
-    DOCKER_CONTEXT="$context" docker image rm --no-prune "$malformed_npm_deps_candidate" >/dev/null 2>&1 || cleanup_status=1
+    DOCKER_CONTEXT="$context" docker image rm --no-prune "$malformed_npm_deps_candidate" >/dev/null || cleanup_status=1
   fi
   if [ -n "$admitted_web_image" ]; then
     remove_unused_admitted_fixture_image || cleanup_status=1
@@ -165,15 +171,23 @@ cleanup() {
   if [ -n "$foreign_error" ]; then
     rm -f "$foreign_error" || cleanup_status=1
   fi
-  if DOCKER_CONTEXT="$context" docker network inspect "$network" >/dev/null 2>&1; then
-    DOCKER_CONTEXT="$context" docker network rm "$network" >/dev/null 2>&1 || cleanup_status=1
+  if current_network_id="$(network_ids "$network")"; then
+    if [ -n "$current_network_id" ]; then
+      if [ -n "$network_id" ] && [ "$current_network_id" = "$network_id" ]; then
+        DOCKER_CONTEXT="$context" docker network rm "$network_id" >/dev/null || cleanup_status=1
+      else
+        cleanup_status=1
+      fi
+    fi
+  else
+    cleanup_status=1
   fi
   for project in "$dev_local_project" "$dev_project" "$web_project" "$solo_project"; do
     containers="$(DOCKER_CONTEXT="$context" docker ps --all --quiet \
       --filter "label=com.docker.compose.project=$project")" || cleanup_status=1
     [ -z "$containers" ] || cleanup_status=1
   done
-  if DOCKER_CONTEXT="$context" docker network inspect "$network" >/dev/null 2>&1; then
+  if ! remaining_networks="$(network_ids "$network")" || [ -n "$remaining_networks" ]; then
     cleanup_status=1
   fi
   if [ -d "$rehearsal_workspace/oneoffs" ] && \
@@ -187,7 +201,9 @@ cleanup() {
     printf '%s\n' "Runtime rehearsal workspace retained: $rehearsal_workspace" >&2
   fi
   if [ "$cleanup_status" -ne 0 ]; then
-    printf '%s\n' 'Runtime rehearsal cleanup failed.' >&2
+    printf '%s\n' 'Runtime rehearsal cleanup failed.' \
+      "Docker context: $context" "Network: $network; created ID: ${network_id:-unconfirmed}" \
+      "Projects: $dev_local_project $dev_project $web_project $solo_project" >&2
     if [ "$body_status" -eq 0 ]; then
       exit "$cleanup_status"
     fi
@@ -265,7 +281,7 @@ for lane in dev-local dev web; do
 done
 assert_admission_left_no_daemon_state
 
-DOCKER_CONTEXT="$context" docker network create "$network" >/dev/null
+network_id="$(DOCKER_CONTEXT="$context" docker network create "$network")"
 
 # Fail only the private fixture's Vite config, then retry through the same owner.
 printf '\nthrow new Error("Runtime rehearsal startup failure");\n' >> app/vite.config.ts
@@ -414,9 +430,12 @@ fixture = next(image for image in images if image["reference"] == sys.argv[1])
 assert fixture["action"] == "retain" and fixture["reasons"] == ["repository-digest"], fixture
 ' "$obsolete_npm_deps_image"
   DOCKER_CONTEXT="$context" docker image rm --no-prune "$obsolete_npm_deps_image" >/dev/null
-elif DOCKER_CONTEXT="$context" docker image inspect "$obsolete_npm_deps_image" >/dev/null 2>&1; then
-  printf '%s\n' 'Image cleanup retained a digest-free unshared dependency publication.' >&2
-  exit 1
+else
+  remaining_image="$(DOCKER_CONTEXT="$context" docker image ls --quiet --no-trunc "$obsolete_npm_deps_image")"
+  if [ -n "$remaining_image" ]; then
+    printf '%s\n' 'Image cleanup retained a digest-free unshared dependency publication.' >&2
+    exit 1
+  fi
 fi
 obsolete_npm_deps_image=""
 
@@ -549,8 +568,9 @@ fi
 foreground_up_pid=""
 rm -f "$foreground_up_log"
 foreground_up_log=""
-if DOCKER_CONTEXT="$context" docker ps --all --quiet \
-  --filter "label=com.docker.compose.project=$solo_project" | grep . >/dev/null; then
+solo_containers="$(DOCKER_CONTEXT="$context" docker ps --all --quiet \
+  --filter "label=com.docker.compose.project=$solo_project")"
+if [ -n "$solo_containers" ]; then
   printf '%s\n' 'Foreground solo teardown left a project container behind.' >&2
   exit 1
 fi
@@ -564,7 +584,8 @@ DOCKER_CONTEXT="$context" docker network create \
   --label "io.github.numpde.nmr-gui.runtime-working-dir=$repo_root/docker/compose" \
   "$solo_network" >/dev/null
 run_make dev/solo/down
-if DOCKER_CONTEXT="$context" docker network inspect "$solo_network" >/dev/null 2>&1; then
+solo_network_ids="$(network_ids "$solo_network")"
+if [ -n "$solo_network_ids" ]; then
   printf '%s\n' 'Solo teardown left its containerless project network behind.' >&2
   exit 1
 fi

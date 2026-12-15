@@ -9,8 +9,8 @@ values, identifiers, credentials, data, selected source and engine identity.
 Discuss new visible behavior before implementing it. Commit coherent validated
 slices. Keep operational scratch ignored and remove it through its owner.
 
-Current result
---------------
+Result at 880c1125
+------------------
 Executable revision 880c1125 shares equivalent integration adapters, keeps
 rehearsal scratch under its checkout, exercises termination during detached
 startup, and retires private image publications through the existing owner.
@@ -1018,3 +1018,39 @@ limits. They do not establish universal GUI quality, production qualification,
 a blank-host installation, matching-pin scientific compatibility or the cause
 of the earlier EMFILE. No speculative watcher fix or additional mechanism is
 introduced to cover those unclaimed outcomes.
+
+Panel at 2b80174b, 2026-12-15
+---------------------------
+The seven acceptance criteria above remain unchanged. Independent source reviews
+score C1/C4 9/7, C2/C3/C7 9/9/9 and C5/C6 7/7. Product review scores interaction,
+async state and concrete accessibility 9/9/8; layout and performance are
+unassessed without browser execution. These are scoped reviews, not usability
+or full-system acceptance.
+
+Accepted: rehearsal cleanup mistakes unsuccessful network inspection for absence.
+The same pattern occurs in admission, solo-network checks, a container pipeline
+and obsolete-image verification. API source-update failure also lacks a supported
+generation recovery path; that repair remains pending in this round.
+
+Rejected: brace notation in Make help is not invalid syntax; Bash expands it.
+It does select all listed topologies, so it is shorthand rather than a selected
+topology example. No external wizard flag or new preparation mode is added.
+
+Rehearsal repair uses successful inventory for absence, captures the created
+network ID, refuses missing/replaced/multiple identities, and removes only the
+recorded ID. Unconfirmed teardown retains the workspace and reports context,
+network identity and project names. Primary failure and interruption statuses
+survive cleanup failure. Existing teardown owners and caches remain unchanged.
+
+Eight new fault cases fail against the original script. The repaired public-script
+fixture passes all 12 tests, including INT/TERM delivered to the explicitly
+identified controller during creation. Shell syntax, whitespace and noexec
+fixture checks pass. The fake engine verifies orchestration and fault handling,
+not actual daemon retirement. Returning and fresh critics score C5/C6 9/9;
+command-specific cleanup diagnostics and native daemon proof remain limitations.
+
+The diagnostic finding is repaired by preserving stderr from teardown owners
+and resource removal while keeping routine stdout quiet. Fault tests reject
+the previous suppression and verify all four down failures and network removal
+causes reach the operator. The full 12-test fixture suite passes again. The
+independent diff audit finds no blocker. Native daemon proof remains unclaimed.

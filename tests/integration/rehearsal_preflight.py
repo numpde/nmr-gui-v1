@@ -45,6 +45,7 @@ class RehearsalPreflightTests(unittest.TestCase):
             "REHEARSAL_REAL_GIT": self.real_git,
             "REHEARSAL_REAL_RM": shutil.which("rm"),
             "REHEARSAL_CALL_LOG": str(self.calls),
+            "REHEARSAL_NETWORK_STATE": str(self.root / "network.json"),
         }
         target = self.checkout / SCRIPT
         target.parent.mkdir(parents=True)
@@ -67,7 +68,7 @@ class RehearsalPreflightTests(unittest.TestCase):
         external_before = sorted(self.external_scratch.iterdir())
 
         result = subprocess.run(
-            ["sh", str(SCRIPT)],
+            ["sh", "-c", 'export REHEARSAL_CONTROLLER_PID=$$; exec sh "$1"', "rehearsal-fixture", str(SCRIPT)],
             cwd=self.checkout,
             env={**self.environment, **environment},
             text=True,
@@ -76,6 +77,7 @@ class RehearsalPreflightTests(unittest.TestCase):
         )
 
         self.assertEqual(sorted(self.external_scratch.iterdir()), external_before)
+        self.assertNotIn("Traceback (most recent call last)", result.stderr)
 
         return result
 
@@ -236,6 +238,88 @@ class RehearsalPreflightTests(unittest.TestCase):
         self.assertIn(dirty_file.name, result.stderr)
         self.assertEqual(self.runtime_calls(), [])
 
+    def prepare_contracts(self) -> Path:
+        contracts = self.root / "contracts"
+        for directory in ("public/openapi", "security/user_private_signing_schema"):
+            (contracts / directory).mkdir(parents=True, exist_ok=True)
+        (contracts / "public/openapi/openapi.v1.json").write_text("{}")
+        (contracts / "security/user_private_signing_schema/schema.json").write_text("{}")
+        return contracts
+
+    def test_network_retirement_requires_confirmed_identity_and_absence(self) -> None:
+        contracts = self.prepare_contracts()
+        for scenario in (
+            "present", "cleanup-unavailable", "post-removal-unavailable",
+            "replaced", "multiple", "missing-receipt", "remove-failed", "removal-unconfirmed",
+        ):
+            with self.subTest(scenario=scenario):
+                self.calls.unlink(missing_ok=True)
+                network_state = self.root / "network.json"
+                network_state.unlink(missing_ok=True)
+                result = self.run_rehearsal(
+                    API_CONTRACT_ROOT=str(contracts),
+                    REHEARSAL_NETWORK_CASE=scenario,
+                    REHEARSAL_NETWORK_STATE=str(network_state),
+                )
+                self.assertEqual(37, result.returncode, result.stderr)
+                calls = self.recorded()
+                created = next(call["args"][-1] for call in calls
+                               if call["args"][:2] == ["network", "create"])
+                removed = [call["args"][2:] for call in calls
+                           if call["args"][:2] == ["network", "rm"]]
+                if scenario == "present":
+                    self.assertEqual([["created-network-id"]], removed)
+                    self.assertFalse(network_state.exists())
+                    self.assertEqual([], list(self.scratch.iterdir()))
+                    self.assertNotIn("cleanup failed", result.stderr)
+                else:
+                    retained = list(self.scratch.iterdir())
+                    self.assertEqual(1, len(retained), result.stderr)
+                    self.assertIn(str(retained[0]), result.stderr)
+                    self.assertIn(created, result.stderr)
+                    self.assertIn("Runtime rehearsal cleanup failed", result.stderr)
+                    if scenario == "remove-failed":
+                        self.assertIn("Fixture network removal denied", result.stderr)
+                    if scenario in ("cleanup-unavailable", "replaced", "multiple", "missing-receipt"):
+                        self.assertEqual([], removed)
+                    shutil.rmtree(retained[0])
+
+    def test_network_cleanup_preserves_interruption_and_uncertain_state(self) -> None:
+        contracts = self.prepare_contracts()
+        for interruption in (signal.SIGINT, signal.SIGTERM):
+            for scenario in ("present", "cleanup-unavailable"):
+                with self.subTest(signal=interruption, scenario=scenario):
+                    network_state = self.root / "interrupted-network.json"
+                    network_state.unlink(missing_ok=True)
+                    result = self.run_rehearsal(
+                        API_CONTRACT_ROOT=str(contracts),
+                        REHEARSAL_NETWORK_CASE=scenario,
+                        REHEARSAL_NETWORK_STATE=str(network_state),
+                        REHEARSAL_CREATE_SIGNAL=str(int(interruption)),
+                    )
+                    self.assertEqual(128 + interruption, result.returncode, result.stderr)
+                    retained = list(self.scratch.iterdir())
+                    if scenario == "present":
+                        self.assertFalse(network_state.exists())
+                        self.assertEqual([], retained)
+                    else:
+                        self.assertTrue(network_state.exists())
+                        self.assertEqual(1, len(retained), result.stderr)
+                        self.assertIn(str(retained[0]), result.stderr)
+                        shutil.rmtree(retained[0])
+
+    def test_network_admission_query_failure_cannot_mean_absence(self) -> None:
+        result = self.run_rehearsal(
+            API_CONTRACT_ROOT=str(self.prepare_contracts()),
+            REHEARSAL_NETWORK_CASE="admission-unavailable",
+        )
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("Fixture network inventory unavailable", result.stderr)
+        self.assertFalse(any(call["args"][:2] == ["network", "create"]
+                             or any(arg.endswith("/up") for arg in call["args"])
+                             for call in self.runtime_calls()))
+        self.assertIn("Runtime rehearsal cleanup failed", result.stderr)
+
     def test_host_tool_failure_only_runs_the_preflight(self) -> None:
         result = self.run_rehearsal(REHEARSAL_FAIL_HOST_TOOLS="23")
         self.assertEqual(result.returncode, 23)
@@ -288,6 +372,8 @@ class RehearsalPreflightTests(unittest.TestCase):
     def test_cleanup_failure_retains_the_private_workspace_and_reports_it(self) -> None:
         result = self.run_rehearsal(REHEARSAL_FAIL_DOWN="1")
         self.assertNotEqual(result.returncode, 0)
+        for target in ("integration/dev-local/down", "integration/dev/down", "integration/web/down", "dev/solo/down"):
+            self.assertIn(f"Fixture teardown denied: {target}", result.stderr)
         teardown_requests = [call for call in self.recorded() if call["tool"] == "make" and any(
             argument.endswith("/down") for argument in call["args"])]
         self.assertTrue(teardown_requests, "The injected teardown failure must be reached")
