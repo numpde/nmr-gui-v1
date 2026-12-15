@@ -1,86 +1,11 @@
 {
-  "updatedAt": "2026-12-10T19:33:15Z",
+  "updatedAt": "2026-12-15T08:22:57Z",
   "initialSource": {
     "repository": "nmr-provider-tools",
     "path": "notes/105_nmr_provider_candidates.html",
     "revision": "2089ceaf6a37d05a42c983154a1b260ed014045d"
   },
   "integrated": [
-    {
-      "name": "NMRPeak",
-      "analysisKinds": [
-        "Structure generation from molecular formula and ¹H or ¹H + ¹³C peaks"
-      ],
-      "description": "Peak-token Transformer modules for molecular-to-spectrum prediction, retrieval and spectrum-to-SMILES generation. Our integration exposes formula + ¹H (HF) and formula + ¹H/¹³C (CHF) generation.",
-      "links": [
-        {
-          "text": "Method",
-          "url": "https://github.com/numpde/nmrpeak-repro"
-        },
-        {
-          "text": "Upstream",
-          "url": "https://github.com/Colin-Jay/NMRPeak"
-        }
-      ],
-      "authors": "Fanjie Xu et al.",
-      "year": "2026",
-      "publications": [
-        {
-          "text": "arXiv",
-          "url": "https://arxiv.org/abs/2602.08752"
-        }
-      ]
-    },
-    {
-      "name": "NMRNet++",
-      "analysisKinds": [
-        "¹H and ¹³C chemical-shift prediction from 3D molecular structure"
-      ],
-      "description": "An SE(3)-equivariant model predicts per-atom ¹H and ¹³C shifts from 3D geometry; training combines atom-assigned labels with unassigned literature spectra. Our integration accepts supplied coordinates or structure files, or generates conformers from SMILES. Results are reported per geometry without conformer averaging.",
-      "links": [
-        {
-          "text": "Method",
-          "url": "https://github.com/numpde/nmrnet-repro"
-        },
-        {
-          "text": "Upstream",
-          "url": "https://github.com/YongqiJin/NMRNetplusplus"
-        }
-      ],
-      "authors": "Yongqi Jin et al.",
-      "year": "2026",
-      "publications": [
-        {
-          "text": "ICML 2026",
-          "url": "https://proceedings.mlr.press/v306/jin26k.html"
-        }
-      ]
-    },
-    {
-      "name": "SECS",
-      "analysisKinds": [
-        "Structure elucidation from molecular formula and a dense ¹H spectrum"
-      ],
-      "description": "Contrastive molecular/spectral embeddings support nearest-neighbor retrieval and graph-evolutionary refinement. Our integration takes a molecular formula and dense 1D ¹H data from supported processed spectra or FIDs. Peak tables alone cannot replace a spectrum.",
-      "links": [
-        {
-          "text": "Method",
-          "url": "https://github.com/numpde/secs-repro"
-        },
-        {
-          "text": "Upstream",
-          "url": "https://github.com/lamalab-org/secs"
-        }
-      ],
-      "authors": "Adrian Mirza, Luc Patiny & Kevin M. Jablonka",
-      "year": "2026",
-      "publications": [
-        {
-          "text": "Nature Communications",
-          "url": "https://doi.org/10.1038/s41467-026-73846-y"
-        }
-      ]
-    },
     {
       "name": "ChefNMR2",
       "analysisKinds": [
@@ -89,12 +14,16 @@
       "description": "Atomic flow matching constructs candidate molecular structures from a molecular formula and ¹H/¹³C peak lists. Our integration is text-only. The paper's LLM reasoning agent is not included in the released inference code.",
       "links": [
         {
-          "text": "Method",
+          "text": "Integration",
           "url": "https://github.com/numpde/chefnmr2-repro"
         },
         {
-          "text": "Upstream",
+          "text": "Method",
           "url": "https://github.com/ml-struct-bio/chefnmr2"
+        },
+        {
+          "text": "Models",
+          "url": "https://huggingface.co/ziyux123/chefnmr2"
         }
       ],
       "authors": "Ziyu Xiong et al.",
@@ -115,12 +44,20 @@
       "description": "Magnet-HF and Magnet-CHF generate ranked candidate molecular structures from a molecular formula and unassigned ¹H or paired ¹H/¹³C peak annotations, respectively. Magnet-Forward (in development) predicts atom-specific ¹H/¹³C chemical shifts, ¹H multiplicities and candidate coupling constants from molecular structure and one shared solvent. It uses the molecular graph without conformer generation or averaging; coupling partners are not identified.",
       "links": [
         {
-          "text": "Scientific code",
+          "text": "Integration",
+          "url": "https://github.com/numpde/magnet-deploy"
+        },
+        {
+          "text": "Method",
           "url": "https://github.com/numpde/magnet"
         },
         {
-          "text": "Integration",
-          "url": "https://github.com/numpde/magnet-deploy"
+          "text": "Models",
+          "url": "https://github.com/numpde/magnet-deploy/tree/main/models"
+        },
+        {
+          "text": "Data",
+          "url": "https://zenodo.org/records/17296666"
         }
       ],
       "authors": null,
@@ -135,12 +72,16 @@
       "description": "Deformable DETR predicts multiplet chemical shifts, largest J couplings, proton counts and line widths from dense, phased, real-absorption ¹H spectrum regions. It does not generate molecular structures.",
       "links": [
         {
-          "text": "Method",
+          "text": "Integration",
           "url": "https://github.com/numpde/moldetr-repro"
         },
         {
-          "text": "Upstream",
+          "text": "Method",
           "url": "https://github.com/smidooo/MolDeTr"
+        },
+        {
+          "text": "Models and data",
+          "url": "https://zenodo.org/records/21217102"
         }
       ],
       "authors": "Nicolas Schmid et al.",
@@ -149,6 +90,122 @@
         {
           "text": "Analytical Chemistry",
           "url": "https://doi.org/10.1021/acs.analchem.5c03465"
+        }
+      ]
+    },
+    {
+      "name": "NMRNet++",
+      "analysisKinds": [
+        "¹H and ¹³C chemical-shift prediction from 3D molecular structure"
+      ],
+      "description": "An SE(3)-equivariant model predicts per-atom ¹H and ¹³C shifts from 3D geometry; training combines atom-assigned labels with unassigned literature spectra. Our integration accepts supplied coordinates or structure files, or generates conformers from SMILES. Results are reported per geometry without conformer averaging.",
+      "links": [
+        {
+          "text": "Integration",
+          "url": "https://github.com/numpde/nmrnet-repro"
+        },
+        {
+          "text": "Method",
+          "url": "https://github.com/YongqiJin/NMRNetplusplus"
+        },
+        {
+          "text": "Models and data",
+          "url": "https://zenodo.org/records/18232165"
+        }
+      ],
+      "authors": "Yongqi Jin et al.",
+      "year": "2026",
+      "publications": [
+        {
+          "text": "ICML 2026",
+          "url": "https://proceedings.mlr.press/v306/jin26k.html"
+        }
+      ]
+    },
+    {
+      "name": "NMRPeak",
+      "analysisKinds": [
+        "Structure generation from molecular formula and ¹H or ¹H + ¹³C peaks"
+      ],
+      "description": "Peak-token Transformer modules for molecular-to-spectrum prediction, retrieval and spectrum-to-SMILES generation. Our integration exposes formula + ¹H (HF) and formula + ¹H/¹³C (CHF) generation.",
+      "links": [
+        {
+          "text": "Integration",
+          "url": "https://github.com/numpde/nmrpeak-repro"
+        },
+        {
+          "text": "Method",
+          "url": "https://github.com/Colin-Jay/NMRPeak"
+        },
+        {
+          "text": "Models and data",
+          "url": "https://zenodo.org/records/19122815"
+        }
+      ],
+      "authors": "Fanjie Xu et al.",
+      "year": "2026",
+      "publications": [
+        {
+          "text": "arXiv",
+          "url": "https://arxiv.org/abs/2602.08752"
+        }
+      ]
+    },
+    {
+      "name": "SECS",
+      "analysisKinds": [
+        "Structure elucidation from molecular formula and a dense ¹H spectrum"
+      ],
+      "description": "Contrastive molecular/spectral embeddings support nearest-neighbor retrieval and graph-evolutionary refinement. Our integration takes a molecular formula and dense 1D ¹H data from supported processed spectra or FIDs. Peak tables alone cannot replace a spectrum.",
+      "links": [
+        {
+          "text": "Integration",
+          "url": "https://github.com/numpde/secs-repro"
+        },
+        {
+          "text": "Method",
+          "url": "https://github.com/lamalab-org/secs"
+        },
+        {
+          "text": "Models and data",
+          "url": "https://zenodo.org/records/14638782"
+        }
+      ],
+      "authors": "Adrian Mirza, Luc Patiny & Kevin M. Jablonka",
+      "year": "2026",
+      "publications": [
+        {
+          "text": "Nature Communications",
+          "url": "https://doi.org/10.1038/s41467-026-73846-y"
+        }
+      ]
+    },
+    {
+      "name": "Simply2D",
+      "analysisKinds": [
+        "¹³C, ¹H, ¹⁹F, ³¹P, ¹¹B and ²⁹Si chemical-shift prediction from molecular structure"
+      ],
+      "description": "Graph models predict chemical shifts from 2D molecular structures. Our integration covers six nuclei, reporting atom-specific ¹³C shifts, attached-proton means for ¹H, and means over symmetry-equivalent F, P, B and Si sites.",
+      "links": [
+        {
+          "text": "Integration",
+          "url": "https://github.com/numpde/simply2d-repro"
+        },
+        {
+          "text": "Method",
+          "url": "https://github.com/KratenaLab/simply2d"
+        },
+        {
+          "text": "Models and data",
+          "url": "https://researchdata.tuwien.ac.at/records/3grjr-bv496"
+        }
+      ],
+      "authors": "Nicolas Kratena et al.",
+      "year": "2026",
+      "publications": [
+        {
+          "text": "ChemRxiv preprint",
+          "url": "https://doi.org/10.26434/chemrxiv.15013622/v1"
         }
       ]
     }
@@ -162,8 +219,12 @@
       "description": "Set Transformer encodes unordered ¹H/¹³C peak lists; a T5 decoder generates SMILES, optionally conditioned on molecular formula.",
       "links": [
         {
-          "text": "GitHub",
+          "text": "Method",
           "url": "https://github.com/little1d/NMRTrans"
+        },
+        {
+          "text": "Models and data",
+          "url": "https://huggingface.co/collections/little1d/nmrtrans"
         }
       ],
       "authors": "Liujia Yang et al.",
@@ -184,12 +245,16 @@
       "description": "Two Transformer models: spect2mol generates SMILES from ¹H and/or ¹³C peak lists, with optional formula and solvent conditioning; mol2spec predicts separate ¹H and ¹³C peak lists from SMILES.",
       "links": [
         {
-          "text": "GitHub",
+          "text": "Method",
           "url": "https://github.com/alhqlearn/PRISM"
         },
         {
           "text": "Inverse inference",
           "url": "https://github.com/alhqlearn/PRISM/blob/main/spect2mol/inference.py"
+        },
+        {
+          "text": "Models and data",
+          "url": "https://zenodo.org/records/23600371"
         }
       ],
       "authors": "Ajnabiul Hoque & Frank Glorius",
