@@ -1079,3 +1079,11 @@ C2/C3/C4/C7 10/10 each. Both actual-diff audits find no blocker. The difference
 in scope and confidence remains recorded rather than averaged. No whole-repo
 rating, real API adoption, browser assessment or deployment follows from this
 tooling evidence.
+
+Preparation discovery
+--------------------
+Make help now shows a literal dev-local preparation command and names the other
+two supported choices. The former Bash brace expansion selected all three
+topologies despite describing preparation for one. Make help exits zero.
+Independent review finds no blocker and revises scoped C1 from 9 to 10. The
+README and external wizard consent contract remain unchanged.
