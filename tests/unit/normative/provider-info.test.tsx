@@ -27,15 +27,15 @@ describe("ProviderInfo", () => {
     expect(tooltip.textContent).toBe(description);
   });
 
-  it("keeps the info symbol non-clickable without a safe web URL", () => {
+  it("offers a help button without a safe web URL", () => {
     render(<ProviderInfo
       description="Contact javascript:alert(1) or www.example.test."
       label="Example provider"
       tooltipId="provider-about-example"
     />);
 
-    const info = screen.getByRole("img", { name: "About Example provider" });
-    expect(info.tabIndex).toBe(0);
+    const info = screen.getByRole("button", { name: "About Example provider" });
+    expect(info.getAttribute("type")).toBe("button");
     expect(info.getAttribute("aria-describedby"))
       .toBe(screen.getByRole("tooltip", { hidden: true }).id);
     expect(screen.queryByRole("link")).toBeNull();

@@ -46,7 +46,7 @@
 }
 
 .column-workspace-root :where(
-  button,
+  button:not(.column-information__trigger),
   input,
   textarea,
   select
@@ -107,7 +107,7 @@
 }
 
 .column-workspace-root :where(
-  button:not(.preference-control):not(.icon-button):not(.opaque-identifier__text)
+  button:not(.preference-control):not(.icon-button):not(.opaque-identifier__text):not(.column-information__trigger)
 ) {
   width: fit-content;
   padding-inline: var(--column-text-action-padding-inline);
@@ -138,6 +138,7 @@
   button:not(.preference-control):not(
     .icon-button,
     .opaque-identifier__text,
+    .column-information__trigger,
     .disclosure-button
   ),
   .file-picker
@@ -165,6 +166,7 @@
 ):not(
   .icon-button,
   .opaque-identifier__text,
+  .column-information__trigger,
   .disclosure-button
 ):not(:disabled):not([aria-disabled="true"]):hover {
   box-shadow: 0 2px 5px color-mix(in srgb, var(--color-shadow) 20%, transparent);
@@ -177,6 +179,7 @@
 ):not(
   .icon-button,
   .opaque-identifier__text,
+  .column-information__trigger,
   .disclosure-button
 ):not(:disabled):not([aria-disabled="true"]):active {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-shadow) 20%, transparent);
@@ -191,6 +194,7 @@
 ):not(
   .icon-button,
   .opaque-identifier__text,
+  .column-information__trigger,
   .disclosure-button
 ):focus-visible,
 .column-workspace-root .file-picker:has(input:focus-visible),
@@ -466,7 +470,7 @@
 }
 
 .column-workspace-root :where(
-  button:not(.opaque-identifier__text),
+  button:not(.opaque-identifier__text):not(.column-information__trigger),
   .file-picker
 ) {
   font-size: 0.875rem;
