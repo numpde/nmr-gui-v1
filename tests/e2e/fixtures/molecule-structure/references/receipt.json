@@ -13,7 +13,7 @@
     "app/src/features/workspace/result-presentation/smiles-depiction-runtime.ts": "f7bc08627add75f4db1b544397061cefb34ed24a8830f8baa861b9191cd8eb8e",
     "app/src/styles/base.css": "64434845edc26f66fb9fd7eb9f5cf08580121199ad6c1aacfa62a47d7ec63077",
     "app/src/styles/palette.css": "4246ece21f8bb716c965a561a974683f42e5a14e2bd3cb1e682498692a9498d4",
-    "app/depiction-fixture/main.tsx": "6265fa703b8523070f07538f488cce7497551dae7036759669bcf589449dc3c4",
+    "app/depiction-fixture/main.tsx": "89967e1ca41f680290a24a1a4bea804c9ac1ffc35705b7d928bba290406ae4bb",
     "tests/e2e/fixtures/molecule-structure/cases.json": "716336309689a2c4a93a752632a8f686038ed212be1fbe57efdf251eb9aa5a63",
     "tests/e2e/molecule-structure-visual.test.mts": "4110d76d4c8d95bfa76293f4d8eac0c547c2ef452bd993ed352052347f47ec52"
   }
