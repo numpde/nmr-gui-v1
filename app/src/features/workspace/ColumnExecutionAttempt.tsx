@@ -59,6 +59,7 @@ export function ColumnExecutionAttempt({
               </dt>
               <dd className="column-execution-attempt__failure">
                 <ProgressiveText
+                  presentation="failure"
                   text={attempt.providerFailure.message}
                   label={`failure message for ${attempt.executionAttemptRef}`}
                 />

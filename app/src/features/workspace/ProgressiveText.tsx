@@ -13,6 +13,7 @@ import { progressiveDisclosureLabel } from "../../ui/disclosure-presentation";
 
 const PRESENTATIONS = {
   body: { previewLineCount: 3, revealLineCount: 12 },
+  failure: { previewLineCount: 10, revealLineCount: 12 },
   "card-heading": { previewLineCount: 2, revealLineCount: 6 }
 } as const;
 

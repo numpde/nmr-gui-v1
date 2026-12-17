@@ -17,7 +17,9 @@ describe("Attempt condition captions", () => {
       providerFailure: { code: "invalid_input", message: "Check the spectrum.", details },
       startedAt: "2026-09-28T09:00:00Z", updatedAt: "2026-09-28T10:00:00Z"
     }} />);
-    expect(screen.getByText("Check the spectrum.").closest("details")).toBeNull();
+    const explanation = screen.getByText("Check the spectrum.");
+    expect(explanation.closest("details")).toBeNull();
+    expect(explanation.style.webkitLineClamp).toBe("10");
     const report = screen.getByText(details).closest("details");
     expect(report?.open).toBe(false);
     screen.getByText("Provider details").click();
