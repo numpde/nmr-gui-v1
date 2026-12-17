@@ -61,7 +61,9 @@ export function ResultDetails({
           data-card-activation
           href={href}
           target="_blank"
-          rel="noopener"
+          rel="noopener noreferrer"
+          aria-description="Opens in a new tab"
+          title="Opens in a new tab"
           draggable={false}
           aria-label={`Open Result ${reference}`}
         >{summary}</a>}

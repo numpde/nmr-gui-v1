@@ -26,6 +26,8 @@ describe("ProgressiveText", () => {
       .toBe("_blank");
     expect(screen.getByRole("link", { name: "Instructions" }).getAttribute("rel"))
       .toBe("noopener noreferrer");
+    expect(screen.getByRole("link", { name: "Instructions" }).getAttribute("aria-description"))
+      .toBe("Opens in a new tab");
     expect(container.querySelector("pre code")?.textContent).toBe("first\nsecond\n");
   });
 
@@ -33,7 +35,17 @@ describe("ProgressiveText", () => {
     const { container } = render(<ProgressiveText format="markdown" label="offering"
       text={'<img src="x" onerror="alert(1)">\n\n[Unsafe](javascript:alert%281%29)'} />);
     expect(container.querySelector("img")).toBeNull();
-    expect(screen.getByText("Unsafe").getAttribute("href")).toBe("");
+    expect(screen.getByText("Unsafe").closest("a")).toBeNull();
+  });
+
+  it("leaves email and same-page links in their native context", () => {
+    render(<ProgressiveText format="markdown" label="offering"
+      text="[Contact](mailto:help@example.com) [Section](#section)" />);
+    for (const name of ["Contact", "Section"]) {
+      const link = screen.getByRole("link", { name });
+      expect(link.hasAttribute("target")).toBe(false);
+      expect(link.hasAttribute("aria-description")).toBe(false);
+    }
   });
 
   it("preserves a focused Markdown link when the text rerenders", () => {

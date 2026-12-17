@@ -60,7 +60,7 @@ function renderLink(providerName: string, link: CatalogLink): string {
       `Cannot render the provider catalog link ${JSON.stringify(link.text)} for ${JSON.stringify(providerName)}: URL ${JSON.stringify(link.url)} must use HTTP or HTTPS.`
     );
   }
-  return `<a href="${escapeHtml(link.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(link.text)}</a>`;
+  return `<a href="${escapeHtml(link.url)}" target="_blank" rel="noopener noreferrer" aria-description="Opens in a new tab" title="Opens in a new tab">${escapeHtml(link.text)}</a>`;
 }
 
 function escapeHtml(text: string): string {

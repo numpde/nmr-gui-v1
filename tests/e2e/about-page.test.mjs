@@ -52,6 +52,18 @@ for (const browserType of workspaceBrowsers) {
           if (isAbout) {
             assert.equal(await page.locator('link[rel="canonical"]').getAttribute("href"), "https://nmr.dapp32.com/about");
           }
+          if (isAbout || isProviders) {
+            const references = page.locator(isAbout ? 'a[href="https://numpde.github.io/magnet-deploy/"]' : '.provider-list a');
+            const links = await references.evaluateAll(items => items.map(a => ({
+              target: a.target, rel: a.rel, description: a.getAttribute("aria-description")
+            })));
+            assert.ok(links.length > 0);
+            for (const link of links) {
+              assert.equal(link.target, "_blank");
+              assert.equal(link.rel, "noopener noreferrer");
+              assert.equal(link.description, "Opens in a new tab");
+            }
+          }
           assert.equal(await page.locator("html").evaluate(element => getComputedStyle(element).colorScheme), "light",
             "Without JavaScript, the site uses its readable light fallback");
           const nav = page.getByRole("navigation", { name: "Related pages", exact: true });
@@ -74,24 +86,12 @@ for (const browserType of workspaceBrowsers) {
             await page.goto(`${serverOrigin}${path}`, { waitUntil: "networkidle" });
             const link = nav.locator(`a[href=${JSON.stringify(href)}]`);
             await link.focus();
-            if (isProviders && href === "/") {
-              assert.equal(await link.getAttribute("aria-label"), "Open the workspace (opens in a new tab)");
-              const [opened] = await Promise.all([
-                page.waitForEvent("popup"),
-                page.keyboard.press("Enter")
-              ]);
-              await opened.waitForLoadState();
-              assert.equal(new URL(opened.url()).pathname, href);
-              assert.equal(await link.getAttribute("rel"), "noopener noreferrer");
-              await opened.close();
-            } else {
-              assert.equal(await link.getAttribute("target"), null);
-              await page.keyboard.press("Enter");
-              await page.waitForURL(`${serverOrigin}${href}`);
-              if (href === "/") await page.getByRole("status").filter({ hasText: "Loading" }).waitFor();
-              else await page.getByRole("heading", { name: href === "/about" ? aboutHeading : "Analysis providers", exact: true }).waitFor();
-              assert.equal(page.context().pages().length, 1, "Public-page navigation must stay in the current tab");
-            }
+            assert.equal(await link.getAttribute("target"), null);
+            await page.keyboard.press("Enter");
+            await page.waitForURL(`${serverOrigin}${href}`);
+            if (href === "/") await page.getByRole("status").filter({ hasText: "Loading" }).waitFor();
+            else await page.getByRole("heading", { name: href === "/about" ? aboutHeading : "Analysis providers", exact: true }).waitFor();
+            assert.equal(page.context().pages().length, 1, "Public-page navigation must stay in the current tab");
           }
           await page.close();
         }

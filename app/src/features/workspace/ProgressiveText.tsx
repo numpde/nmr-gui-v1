@@ -18,8 +18,12 @@ const PRESENTATIONS = {
 } as const;
 
 const MARKDOWN_COMPONENTS: Components = {
-  a: ({ children, href, title }) => <a href={href} title={title}
-    target="_blank" rel="noopener noreferrer">{children}</a>
+  a: ({ children, href, title }) => {
+    if (!href) return <>{children}</>;
+    if (href.startsWith("#") || /^mailto:/i.test(href)) return <a href={href} title={title}>{children}</a>;
+    return <a href={href} target="_blank" rel="noopener noreferrer"
+      aria-description="Opens in a new tab" title={title ?? "Opens in a new tab"}>{children}</a>;
+  }
 };
 
 type ProgressiveTextPresentation = keyof typeof PRESENTATIONS;

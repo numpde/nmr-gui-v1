@@ -1911,7 +1911,8 @@ describe("ColumnWorkspace", () => {
       "#credential=credential:user:key:v1:346822938c16feb5f9ac2abf931f6d48bf70e46f3f36c9a67f150a16e71660c9"
     );
     expect(resultLink.target).toBe("_blank");
-    expect(resultLink.rel).toBe("noopener");
+    expect(resultLink.rel).toBe("noopener noreferrer");
+    expect(resultLink.getAttribute("aria-description")).toBe("Opens in a new tab");
     expect(resultLink.draggable).toBe(false);
     const resultCard = resultLink.closest("article");
     if (resultCard === null) throw new Error("Missing linked Result card.");
