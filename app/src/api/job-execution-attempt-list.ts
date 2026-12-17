@@ -23,11 +23,13 @@ import {
 
 export type JobExecutionAttemptListQuery = {
   jobRef: JobRef;
+  includeDiagnostic?: boolean;
   limit?: number;
   cursor?: ExecutionAttemptListCursorToken;
 };
 export type ParsedJobExecutionAttemptListRequest = Readonly<{
   jobRef: JobRef;
+  includeDiagnostic?: boolean;
   limit: number;
   cursor?: ExecutionAttemptListCursorToken;
 }>;
@@ -48,6 +50,7 @@ export type ProviderExecutionCondition = Readonly<{
 export type ProviderExecutionFailure = Readonly<{
   code: string;
   message: string;
+  details?: string;
 }>;
 
 type ExecutionAttemptBase = Readonly<{
@@ -118,6 +121,8 @@ export function buildJobExecutionAttemptListPath(
   );
   return buildListRequestPath({
     path,
+    leadingQueryParts: query.includeDiagnostic === undefined
+      ? [] : [`include_diagnostic=${query.includeDiagnostic}`],
     limit: query.limit,
     cursor: query.cursor,
     maximumLimit: JOB_EXECUTION_ATTEMPT_LIST_MAX_ITEMS,
@@ -140,13 +145,19 @@ export function parseJobExecutionAttemptListRequestUrl(
   const parsed = parseListRequestUrl(url, {
     expectedPath: parsedUrl.pathname,
     operation: generatedOperation,
-    allowedNames: ["limit", "cursor"],
+    allowedNames: ["include_diagnostic", "limit", "cursor"],
     defaultLimit: JOB_EXECUTION_ATTEMPT_LIST_DEFAULT_LIMIT,
     maxItems: JOB_EXECUTION_ATTEMPT_LIST_MAX_ITEMS,
     isCursor: isExecutionAttemptListCursorToken,
     label: "Job-execution-attempt-list"
   });
-  return { jobRef, ...parsed.pagination };
+  const diagnostic = parsed.url.searchParams.get("include_diagnostic");
+  if (diagnostic !== null && diagnostic !== "true" && diagnostic !== "false") {
+    throw new Error("Set include_diagnostic to true or false.");
+  }
+  return diagnostic === null
+    ? { jobRef, ...parsed.pagination }
+    : { jobRef, includeDiagnostic: diagnostic === "true", ...parsed.pagination };
 }
 
 export async function runJobExecutionAttemptList(
@@ -165,7 +176,7 @@ export async function runJobExecutionAttemptList(
 function decodeSuccess(
   httpStatus: number,
   bodyText: string,
-  scope: Readonly<{ jobRef: JobRef; limit: number }>
+  scope: ParsedJobExecutionAttemptListRequest
 ): JobExecutionAttemptListResult {
   if (httpStatus !== generatedSuccess.status) return malformedSuccess(httpStatus);
   const parsed = tryParseJsonWithUniqueObjectNames(bodyText);
@@ -175,7 +186,8 @@ function decodeSuccess(
   const value = parsed.value;
   if (
     value.job_ref !== scope.jobRef ||
-    value.attempts.length > scope.limit
+    value.attempts.length > scope.limit ||
+    (!scope.includeDiagnostic && value.attempts.some(item => item.provider_failure?.diagnostic != null))
   ) {
     return malformedSuccess(httpStatus);
   }
@@ -231,7 +243,22 @@ function transformCondition(
 function transformFailure(
   failure: components["schemas"]["ProviderExecutionFailureV1"]
 ): ProviderExecutionFailure {
-  return Object.freeze({ code: failure.code, message: failure.message });
+  const { code, message, diagnostic } = failure;
+  if (!diagnostic) return Object.freeze({ code, message });
+
+  // The API supplies a forward tree. Show each fact once, without following links.
+  const relations = new Map<number, string>();
+  const details = diagnostic.nodes.map((node, index) => {
+    if (node.cause !== null) relations.set(node.cause, "Caused by ");
+    if (node.context !== null) relations.set(node.context, "During handling of ");
+    for (const child of node.children) relations.set(child, "Related ");
+    const text = node.message.map(part => typeof part === "string"
+      ? part : "withheld" in part ? "[withheld]" : part.text).join("");
+    const label = node.error_type ?? "Provider report";
+    const relation = relations.get(index) ?? "";
+    return `${relation}${label}: ${text}${node.omitted ? " [details omitted]" : ""}`;
+  }).join("\n");
+  return Object.freeze({ code, message, details });
 }
 
 function malformedSuccess(httpStatus: number): JobExecutionAttemptListResult {

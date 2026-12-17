@@ -7,6 +7,7 @@ import {
 } from "../../../src/api/job-execution-attempt-list";
 import {
   buildJobExecutionAttemptListUrl,
+  parseJobExecutionAttemptListRequestUrl,
   runJobExecutionAttemptList,
   type SignedJobExecutionAttemptListRequest
 } from "../../../src/api/job-execution-attempt-list";
@@ -108,6 +109,58 @@ describe("Job ExecutionAttempt list API boundary", () => {
       redirect: "error",
       signal: expect.any(AbortSignal)
     });
+  });
+
+  it("preserves explicit diagnostic opt-out in the signed scope", () => {
+    const query = { jobRef: JOB_REF, includeDiagnostic: false, limit: 3 };
+    const url = buildJobExecutionAttemptListUrl(apiClient, query);
+    expect(url).toBe(DEFAULT_URL.replace("?limit", "?include_diagnostic=false&limit"));
+    expect(parseJobExecutionAttemptListRequestUrl(url)).toEqual(query);
+  });
+
+  it("signs diagnostic selection and retains only display text from the validated report", async () => {
+    const url = buildJobExecutionAttemptListUrl(apiClient, {
+      jobRef: JOB_REF, includeDiagnostic: true, limit: 3
+    });
+    expect(url).toBe(DEFAULT_URL.replace("?limit", "?include_diagnostic=true&limit"));
+    expect(parseJobExecutionAttemptListRequestUrl(url)).toMatchObject({
+      jobRef: JOB_REF, includeDiagnostic: true, limit: 3
+    });
+    const node = {
+      occurrence: "a".repeat(32), origin: null, error_type: "InputError",
+      message: ["Check the spectrum"], cause: 1, context: null, children: [], omitted: false
+    };
+    const problem = attempt({
+      state: "failed",
+      provider_failure: {
+        code: "invalid_input", message: "Could not read the spectrum.",
+        diagnostic: {
+          schema_id: "nmr.failure_diagnostic.v1", root: 0,
+          nodes: [{ ...node, children: [2] }, {
+            ...node, occurrence: "b".repeat(32), cause: null, error_type: "SizeError",
+            message: ["Expected ", { category: "public", origin: null, text: "128", value: 128 },
+              " points. ", { withheld: true }], omitted: true
+          }, {
+            ...node, occurrence: "c".repeat(32), cause: null, error_type: null, message: ["Read the first axis."]
+          }]
+        }
+      }
+    });
+    for (const unrequested of [DEFAULT_URL, url.replace("=true", "=false")]) {
+      const response = await runJobExecutionAttemptList(
+        await signedTestGet(unrequested), async () => jsonResponse(body([problem]))
+      );
+      expect(response.status).toBe("malformed-success");
+    }
+    const result = await runJobExecutionAttemptList(
+      await signedTestGet(url), async () => jsonResponse(body([problem]))
+    );
+    expect(result).toMatchObject({ status: "success", response: { attempts: [{
+      providerFailure: {
+        message: "Could not read the spectrum.",
+        details: "InputError: Check the spectrum\nCaused by SizeError: Expected 128 points. [withheld] [details omitted]\nRelated Provider report: Read the first axis."
+      }
+    }] } });
   });
 
   it("decodes every admitted state into a frozen response without mirroring request scope", async () => {
@@ -267,6 +320,8 @@ describe("Job ExecutionAttempt list API boundary", () => {
     "https://api.example.test/v1/jobs/job:one/execution-attempts?limit=1&limit=2",
     "https://api.example.test/v1/jobs/job:one/execution-attempts?cursor=a&cursor=b",
     "https://api.example.test/v1/jobs/job:one/execution-attempts?unknown=x",
+    "https://api.example.test/v1/jobs/job:one/execution-attempts?include_diagnostic=1",
+    "https://api.example.test/v1/jobs/job:one/execution-attempts?include_diagnostic=true&include_diagnostic=false",
     "https://api.example.test/v1/jobs/not-a-ref/execution-attempts",
     "https://api.example.test/v1/jobs/job%3Aone/execution-attempts",
     "https://api.example.test/v1/jobs/job:one/execution-attempts#fragment"

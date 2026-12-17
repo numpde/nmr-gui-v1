@@ -301,6 +301,7 @@ describe("ExecutionAttempt read coordinator", () => {
       createApiClient({ nmrApiOrigin: API_ORIGIN }),
       {
         jobRef: SCOPE.jobRef,
+        includeDiagnostic: true,
         limit: JOB_EXECUTION_ATTEMPT_LIST_MAX_ITEMS
       }
     );
@@ -448,6 +449,7 @@ describe("ExecutionAttempt read coordinator", () => {
         createApiClient({ nmrApiOrigin: API_ORIGIN }),
         {
           jobRef: SCOPE.jobRef,
+          includeDiagnostic: true,
           limit: JOB_EXECUTION_ATTEMPT_LIST_MAX_ITEMS,
           cursor: CURSOR
         }

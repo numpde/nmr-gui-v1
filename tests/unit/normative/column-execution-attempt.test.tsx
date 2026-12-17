@@ -8,6 +8,23 @@ import { executionAttemptRef, providerRef } from "../helpers/public-api-refs";
 describe("Attempt condition captions", () => {
   afterEach(cleanup);
 
+  it("keeps the failure explanation visible and treats provider details as literal text", () => {
+    const details = "<img src=x> [link](https://example.test)";
+    const { container } = render(<ColumnExecutionAttempt identityColorKey={0} attempt={{
+      executionAttemptRef: executionAttemptRef(`execution_attempt:sha256:${"a".repeat(64)}`),
+      providerRef: providerRef("provider:example"),
+      state: "failed", providerCondition: null,
+      providerFailure: { code: "invalid_input", message: "Check the spectrum.", details },
+      startedAt: "2026-09-28T09:00:00Z", updatedAt: "2026-09-28T10:00:00Z"
+    }} />);
+    expect(screen.getByText("Check the spectrum.").closest("details")).toBeNull();
+    const report = screen.getByText(details).closest("details");
+    expect(report?.open).toBe(false);
+    screen.getByText("Provider details").click();
+    expect(report?.open).toBe(true);
+    expect(container.querySelector("details img, details a")).toBeNull();
+  });
+
   it("shows an unknown reported code without inventing an explanation", () => {
     render(<ColumnExecutionAttempt identityColorKey={0} attempt={{
       executionAttemptRef: executionAttemptRef(`execution_attempt:sha256:${"a".repeat(64)}`),

@@ -62,6 +62,15 @@ export function ColumnExecutionAttempt({
                   text={attempt.providerFailure.message}
                   label={`failure message for ${attempt.executionAttemptRef}`}
                 />
+                {attempt.providerFailure.details && (
+                  <details>
+                    <summary>Provider details</summary>
+                    <ProgressiveText
+                      text={attempt.providerFailure.details}
+                      label={`provider details for ${attempt.executionAttemptRef}`}
+                    />
+                  </details>
+                )}
               </dd>
             </>
           ) : attempt.state === "in_progress" &&

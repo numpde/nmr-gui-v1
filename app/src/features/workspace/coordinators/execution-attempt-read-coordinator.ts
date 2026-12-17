@@ -114,6 +114,7 @@ export function createExecutionAttemptReadCoordinator(
         credential,
         url: buildJobExecutionAttemptListUrl(apiClient, {
           jobRef: scope.jobRef,
+          includeDiagnostic: true,
           limit: JOB_EXECUTION_ATTEMPT_LIST_MAX_ITEMS,
           ...(cursor === undefined ? {} : { cursor })
         }),
