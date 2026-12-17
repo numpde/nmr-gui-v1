@@ -20,6 +20,7 @@ READINESS_SECONDS = 5.0
 RESPONSE_LIMIT_BYTES = 8 * 1024 * 1024
 EXPECTED_ORIGIN = os.environ["EXPECTED_NMR_API_ORIGIN"]
 EXPECTED_REVISION = os.environ["EXPECTED_NMR_GUI_ADMITTED_REVISION"]
+WORKSPACE_CANONICAL = '<https://nmr.dapp32.com/>; rel="canonical"'
 EXPECTED_CSP = (
     "default-src 'self'; "
     f"connect-src 'self' {EXPECTED_ORIGIN}; "
@@ -176,6 +177,7 @@ def main() -> int:
     require_content_type("/", index_headers, {"text/html"})
     require_security_headers("/", index_headers)
     require_header("/", index_headers, "Cache-Control", "no-store")
+    require_header("/", index_headers, "Link", WORKSPACE_CANONICAL)
     index_text = index_body.decode("utf-8", errors="strict")
     if '<div id="root">' not in index_text:
         raise SmokeFailure("/: missing application root")
@@ -207,11 +209,16 @@ def main() -> int:
         require_security_headers(requested, headers)
         require_header(requested, headers, "Cache-Control", "no-store")
 
-    for path in ("/v1a", "/v1a/", "/v1b", "/v1b/",
+    workspace_paths = ("/?source=crawl-check", "/v1b", "/v1b/", "/v1b?source=crawl-check")
+    for path in (*workspace_paths, "/v1a", "/v1a/",
                  "/v1b/jobs/job:smoke/analysis-results/analysis_result:sha256:" + "a" * 64):
         status, headers, body = fetch(path)
         require_status(path, status)
         require_security_headers(path, headers)
+        if path in workspace_paths:
+            require_header(path, headers, "Link", WORKSPACE_CANONICAL)
+        elif "canonical" in headers.get("link", ""):
+            raise SmokeFailure(f"{path}: unexpected canonical link {headers['link']!r}")
         if body != index_body:
             raise SmokeFailure(f"{path}: expected the application document")
 
@@ -220,6 +227,8 @@ def main() -> int:
         status, headers, _ = fetch(path)
         if status != 404:
             raise SmokeFailure(f"{path}: expected status 404, got {status}")
+        if "canonical" in headers.get("link", ""):
+            raise SmokeFailure(f"{path}: unexpected canonical link {headers['link']!r}")
         require_security_headers(path, headers)
         require_header(path, headers, "Cache-Control", "no-store")
 

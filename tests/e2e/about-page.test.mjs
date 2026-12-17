@@ -45,8 +45,8 @@ for (const browserType of workspaceBrowsers) {
           assert.equal(response.status(), 200);
           const isAbout = path.startsWith("/about");
           const isProviders = path.startsWith("/providers");
-          const expectedLinks = isAbout ? ["/v1b", "/providers"]
-            : isProviders ? ["/v1b", "/about"] : ["/about", "/providers"];
+          const expectedLinks = isAbout ? ["/", "/providers"]
+            : isProviders ? ["/", "/about"] : ["/about", "/providers"];
           if (isAbout) await page.getByRole("heading", { name: aboutHeading, exact: true }).waitFor();
           if (isProviders) await page.getByRole("heading", { name: "Analysis providers", exact: true }).waitFor();
           if (isAbout) {
@@ -74,7 +74,7 @@ for (const browserType of workspaceBrowsers) {
             await page.goto(`${serverOrigin}${path}`, { waitUntil: "networkidle" });
             const link = nav.locator(`a[href=${JSON.stringify(href)}]`);
             await link.focus();
-            if (isProviders && href === "/v1b") {
+            if (isProviders && href === "/") {
               assert.equal(await link.getAttribute("aria-label"), "Open the workspace (opens in a new tab)");
               const [opened] = await Promise.all([
                 page.waitForEvent("popup"),
@@ -88,7 +88,7 @@ for (const browserType of workspaceBrowsers) {
               assert.equal(await link.getAttribute("target"), null);
               await page.keyboard.press("Enter");
               await page.waitForURL(`${serverOrigin}${href}`);
-              if (href === "/v1b") await page.getByRole("status").filter({ hasText: "Loading" }).waitFor();
+              if (href === "/") await page.getByRole("status").filter({ hasText: "Loading" }).waitFor();
               else await page.getByRole("heading", { name: href === "/about" ? aboutHeading : "Analysis providers", exact: true }).waitFor();
               assert.equal(page.context().pages().length, 1, "Public-page navigation must stay in the current tab");
             }
@@ -247,7 +247,7 @@ for (const browserType of workspaceBrowsers) {
         assert.ok((await page.title()).trim().length > 0);
         assert.ok((await page.locator('meta[name="description"]').getAttribute("content")).trim().length > 0);
         assert.equal(await page.locator('link[rel="canonical"]').getAttribute("href"), "https://nmr.dapp32.com/about");
-        assert.equal(await page.getByRole("link", { name: "Open the workspace", exact: true }).getAttribute("href"), "/v1b");
+        assert.equal(await page.getByRole("link", { name: "Open the workspace", exact: true }).getAttribute("href"), "/");
         const stylesheets = await page.locator('link[rel="stylesheet"]').evaluateAll(links => links.map(link => link.href));
         assert.ok(stylesheets.length > 0, "Styles must load from HTML without executing a module");
         for (const url of stylesheets) {
