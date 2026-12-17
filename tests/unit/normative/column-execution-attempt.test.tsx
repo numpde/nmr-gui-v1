@@ -27,6 +27,22 @@ describe("Attempt condition captions", () => {
     expect(container.querySelector("details img, details a")).toBeNull();
   });
 
+  it("offers help for a failed calculation without advising a repeat", () => {
+    render(<ColumnExecutionAttempt identityColorKey={0} attempt={{
+      executionAttemptRef: executionAttemptRef(`execution_attempt:sha256:${"a".repeat(64)}`),
+      providerRef: providerRef("provider:example"),
+      state: "failed", providerCondition: null,
+      providerFailure: {
+        code: "scientific_failed",
+        message: "The model calculation failed. No candidate result is available."
+      },
+      startedAt: "2026-09-28T09:00:00Z", updatedAt: "2026-09-28T10:00:00Z"
+    }} />);
+    expect(screen.getByText(/contact the provider with the execution attempt reference/).closest("details")).toBeNull();
+    expect(screen.getByRole("button", { name: "Show Execution attempt reference" })).toBeDefined();
+    expect(screen.queryByText(/try again|resubmit/i)).toBeNull();
+  });
+
   it("shows an unknown reported code without inventing an explanation", () => {
     render(<ColumnExecutionAttempt identityColorKey={0} attempt={{
       executionAttemptRef: executionAttemptRef(`execution_attempt:sha256:${"a".repeat(64)}`),

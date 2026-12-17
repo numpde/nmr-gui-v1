@@ -63,6 +63,10 @@ export function ColumnExecutionAttempt({
                   text={attempt.providerFailure.message}
                   label={`failure message for ${attempt.executionAttemptRef}`}
                 />
+                <p>
+                  For help, contact the provider with the execution attempt reference.
+                  Select # on this card to show it.
+                </p>
                 {attempt.providerFailure.details && (
                   <details>
                     <summary>Provider details</summary>
