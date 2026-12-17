@@ -1,10 +1,6 @@
 import type { SelectedJob } from "./selected-job-state";
 import { jobSelectionEditBlock, type JobSelectionEditBlock } from "./job-selection-edit";
 
-/**
- * @displayWhen Selection editing is blocked by an absent Job, cancellation, or stale details.
- * @evidence jobSelectionEditBlock checks the selected snapshot and its observation status; presentation does not decide admission.
- */
 export function jobSelectionEditBlockMessage(block: JobSelectionEditBlock): string {
   switch (block) {
     case "no-job": return "Select a Job before changing its selections.";

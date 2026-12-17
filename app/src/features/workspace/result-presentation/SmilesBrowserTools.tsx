@@ -24,10 +24,6 @@ import type {
 } from "./smiles-like";
 import { RESULT_TOOL_LABELS } from "./result-display-presentation";
 
-/**
- * @displayWhen The molecule browser input help is opened.
- * @evidence The parser distinguishes formula and SMILES syntax; the selected grouping controls stereochemical matching.
- */
 const MOLECULE_BROWSER_INPUT_HINT = "Enter a formula or SMILES. Use explicit 1s when a formula could be read as SMILES (C1O1). Grouping determines whether SMILES matches include stereochemistry.";
 
 type PreparedSmilesOccurrence = Readonly<{

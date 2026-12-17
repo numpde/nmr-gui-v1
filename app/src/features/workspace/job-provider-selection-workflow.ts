@@ -529,10 +529,7 @@ function sameCanonicalSelection(
     left.every((providerRef, index) => providerRef === right[index]);
 }
 
-/**
- * @displayWhen Provider-selection context changes while an update is in flight.
- * @evidence The request may already have reached the API; a current read is required before another replacement selection.
- */
+// The update may already have reached the API. Read the current selection before replacing it again.
 function contextChangeUncertaintyMessage(
   reason: JobProviderSelectionContextChange
 ): string {

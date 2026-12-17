@@ -5,10 +5,7 @@ import { InlineDisclosure } from "../../ui/InlineDisclosure";
 import { ColumnJobRecoveryFacts } from "./ColumnJobRecoveryFacts";
 import type { JobProviderSelectionUncertaintyView } from "./job-provider-selection-panel-model";
 
-/**
- * @displayWhen Provider recovery does not match the selected Job resource.
- * @evidence Provider readback matches API, Project and Job but permits any principal authorized to read it; a Jobs refresh can recheck a conflicting selection.
- */
+// Any principal authorized to read this Job can recover its provider selection.
 const PROVIDER_RECOVERY_CONTEXT_MESSAGE = "Use this Job’s API and Project with any credential authorized to read it. Refresh Jobs, select the Job, then choose “Load provider selection”.";
 
 export function ColumnProviderSelectionRecovery({ recovery, jobDisplayed }: Readonly<{

@@ -119,10 +119,6 @@ function selectedActionView({
   if (selectedJob.observation === "conflicted") {
     return Object.freeze({
       kind: "conflicted",
-      /**
-       * @displayWhen The selected Job snapshot has conflicting identity details.
-       * @evidence The observation is conflicted; no single admitted Job identity supports state-dependent commands.
-       */
       alertMessage:
         "Choose another Job or refresh the Jobs list. This Job’s returned details conflict, so cancellation is unavailable. Contact the service operator if the conflict remains after refreshing.",
       statusMessage:
@@ -198,10 +194,7 @@ function cancellationView(
         jobCancellationLifecycleIsCancelled(state, input.observation);
       return Object.freeze({
         kind: "unconfirmed",
-        /**
-         * @displayWhen An unconfirmed cancellation has a matching cancelled Job observation.
-         * @evidence Readback establishes the current state; accepting clears local recovery, and retry sends a fresh cancellation request.
-         */
+        // Accepting a cancelled observation clears local recovery. Retrying sends a new request.
         message: observedCancelled
           ? "You can finish recovery: the Job is cancelled. Retrying is optional and asks the API to confirm cancellation again."
           : state.message,

@@ -70,12 +70,12 @@ Convention
 ----------
 
 * Keep a one-use label or sentence beside the component that renders it.
-* Keep reused wording in a feature-owned hints or presentation module, imported
-  by its consumers.
+* Share a definition when its consumers need to change together. Independent
+  pages can use the same wording without sharing code.
 * Keep domain state and machine decisions in typed values. Select display copy
   at the presentation boundary.
-* For consequential explanations, record the display condition and the
-  evidence or limit the sentence communicates.
+* Check consequential explanations against the evidence available when
+  they appear. Comment on non-obvious limits where they matter.
 * If central copy review becomes a recurring need, generate a searchable
   inventory from source with each message's definition and consumers. Do not
   maintain a second handwritten copy of the text.
@@ -90,41 +90,18 @@ named copy constants, presentation functions, startup DOM text, reported
 outcomes and static exception explanations. Definitions resolve to their source
 owner and consuming modules, including aliased imports.
 
-The guideline checks flag:
-
-* Repeated wording with multiple definitions, including short labels, template
-  text and text split by JSX markup.
-* Shared copy exported from a component or unrelated utility, cross-feature
-  copy dependencies, isolated one-use copy modules and unused definitions.
-* Display wording used as type vocabulary or to classify behavior through
-  equality, aliases, destructuring, switches and text matching. Comparisons of
-  user-entered descriptions, data labels and protocol codes remain valid.
-* Substantive explanations without recorded display conditions and evidence.
-
-The ownership, duplication and explanation findings are review candidates.
-Identical English does not prove identical meaning, and a file name does not
-prove ownership. The check keeps those decisions visible instead of silently
-treating the repository as compliant. The production assertion fails while
-findings are unresolved; it has no grandfathered baseline.
-
-Use distinct @messageContext comments where the same words deliberately have
-different meanings or must be independently owned at runtime boundaries. The
-startup guard and entry renderer retain local fallback copy because their
-failure screens must not acquire application-module dependencies.
-For substantive explanations, record @displayWhen and
-@evidence in comments beside the owning source. The current review trigger is
-24 words; shorter consequential messages and the truth of these annotations
-still require review. These comments describe actual context and evidence;
-they are not blanket permission to suppress findings.
+tests/repo-checks/user-message-policy.ts defines the checks. The production
+test requires zero findings. Repeated wording needs no annotation. The
+startup guard and entry renderer keep independent fallback messages so
+both can report failures without importing application modules.
 
 Run make messages/inventory to generate JSON containing every detected message,
 its owner, source location, source span, consumers and current findings. There is
 no second handwritten copy registry or committed inventory snapshot.
 
-The test requires at least 95 percent detection on a declared mutation corpus
-covering ownership, reuse, discoverability, explanation context, semantic state
-and semantic decisions. Permitted-case tests cover contextual differences,
-proper sharing, local copy, service-authored data and machine contracts. This
+The test requires at least 95 percent detection on the declared mutation
+corpus overall and per guideline. Separate tests cover inventory extraction,
+repeated wording, local and shared copy, service data and machine contracts. This
 measured benchmark is not evidence of 95 percent recall on all possible
 guideline violations: omitted dynamic surfaces and semantic correctness remain
 limits of static analysis. The percentage must not be presented as full note

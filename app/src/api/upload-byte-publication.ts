@@ -28,10 +28,7 @@ export async function runUploadBytePublication(request: Readonly<{
     });
   } catch (error) {
     if (!(error instanceof TypeError) && !signal.aborted) throw error;
-    /**
-     * @displayWhen Publication throws a network error or is aborted after handoff.
-     * @evidence The client has no receipt; finalization checks the stored bytes for this Upload identity.
-     */
+    // After a missing receipt, finalization checks the bytes stored for this Upload.
     return { status: "unconfirmed", message: "The upload service did not confirm receipt. The file may have arrived. Select “Finalize upload” to check the received file and finish the upload." };
   }
   if (response.status === 201) {

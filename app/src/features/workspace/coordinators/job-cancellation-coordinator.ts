@@ -461,10 +461,7 @@ function signingFailureMessages(
   };
 }
 
-/**
- * @displayWhen Selection or signing context changes before cancellation handoff.
- * @evidence No new cancellation request was sent; a retry still retains any uncertainty from the earlier request.
- */
+// Stopping before handoff leaves the outcome of any earlier attempt unresolved.
 function preHandoffFailureMessages(): Readonly<{
   initial: string;
   retry: string;

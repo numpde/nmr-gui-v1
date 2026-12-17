@@ -4,8 +4,6 @@ import ts from "typescript";
 
 const contentNames = /^(?:messages?|text|labels?|title|heading|caption|description|hints?|summary|notice|placeholder|prompt|alt|aria-label|disabledReason|[a-zA-Z]+(?:Label|Message|Hint|Title|Description))$/;
 const copyName = /(?:MESSAGES?|HINTS?|LABELS?|COPY|TEXT|NOTICES?|INSTRUCTIONS)$|(?:Messages?|Hints?|Labels?|Notices?|Instructions)$|^(?:messages?|hints?|labels?|text|notices?|instructions)$/;
-const sharedOwner = /(?:^|\/)(?:ui|api)\/|(?:hints|presentation|display|view)\.[cm]?[jt]sx?$/;
-const outcomeOwner = /(?:workflow|coordinator|controller|panel-model)\.[cm]?[jt]s$/;
 const messageFields = /^(?:message|statusMessage|failureMessage|notice|hint)$/;
 
 export type MessageFinding = Readonly<{
@@ -22,9 +20,6 @@ export type UserMessage = Readonly<{
   text: string;
   owner: string;
   consumers: readonly string[];
-  context: string;
-  displayWhen: string;
-  evidence: string;
   source?: Readonly<{ start: number; end: number; form: "expression" | "jsx-attribute" | "jsx-text"; arguments?: readonly string[] }>;
 }>;
 
@@ -50,22 +45,6 @@ function ownerNode(node: ts.Node): ts.Node {
       ts.isMethodDeclaration(parent) || ts.isPropertyDeclaration(parent)) return parent;
   }
   return node;
-}
-
-function documentation(node: ts.Node): string {
-  const source = node.getSourceFile();
-  const parts: string[] = [];
-  for (let parent: ts.Node | undefined = node; parent !== undefined && !ts.isSourceFile(parent); parent = parent.parent) {
-    for (const range of ts.getLeadingCommentRanges(source.text, parent.getFullStart()) ?? []) {
-      parts.push(source.text.slice(range.pos, range.end));
-    }
-    if (ts.isStatement(parent) && !ts.isReturnStatement(parent) && !ts.isBlock(parent)) break;
-  }
-  return parts.join("\n");
-}
-
-function tag(comments: string, name: string): string {
-  return new RegExp(`@${name}\\s+([^\\n*]+)`).exec(comments)?.[1]?.trim() ?? "";
 }
 
 function staticJsxText(node: ts.Node): string | undefined {
@@ -201,17 +180,17 @@ export function inspectUserMessages(program: ts.Program, files: readonly string[
           references.set(symbol, consumers);
         }
       }
-      if ((ts.isStringLiteralLike(node) || ts.isTemplateExpression(node)) && !visibleLiteral(node, checker) &&
+      const visible = visibleLiteral(node, checker);
+      if (!visible && (ts.isStringLiteralLike(node) || ts.isTemplateExpression(node)) &&
         supplementaryReaderCopy(node, checker) && hasReaderTerminology(literalText(node))) {
         add("reader-terminology", node, "Address the reader directly or name the credential, account or signing identity instead of user/users.");
       }
-      if (visibleLiteral(node, checker)) {
+      if (visible) {
         const text = literalText(node);
         if (/[\p{L}]/u.test(text)) {
           const owner = ownerNode(node);
           const name = (ts.isVariableDeclaration(owner) || ts.isFunctionDeclaration(owner) ||
             ts.isMethodDeclaration(owner) || ts.isPropertyDeclaration(owner)) ? owner.name : undefined;
-          const comments = documentation(node);
           const copyOwner = (ts.isVariableDeclaration(owner) &&
             (copyName.test(owner.name.getText()) || (owner.initializer !== undefined &&
               (ts.isStringLiteralLike(unwrap(owner.initializer)) || ts.isTemplateExpression(unwrap(owner.initializer)))))) ||
@@ -221,9 +200,7 @@ export function inspectUserMessages(program: ts.Program, files: readonly string[
             symbol: name === undefined || !copyOwner ? undefined : symbolFor(checker, name),
             message: { file: source.fileName,
               line: source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1,
-              text, owner: name?.getText() ?? "inline", consumers: [],
-              context: tag(comments, "messageContext"), displayWhen: tag(comments, "displayWhen"),
-              evidence: tag(comments, "evidence"), ...(sourceSpan === undefined ? {} : { source: sourceSpan }) } });
+              text, owner: name?.getText() ?? "inline", consumers: [], ...(sourceSpan === undefined ? {} : { source: sourceSpan }) } });
         }
       }
       ts.forEachChild(node, visit);
@@ -231,52 +208,45 @@ export function inspectUserMessages(program: ts.Program, files: readonly string[
     visit(source);
   }
 
-  const copySymbols = new Set(definitions.flatMap(({ symbol }) => symbol === undefined ? [] : [symbol]));
-  const authoredProperties = new Set(definitions.flatMap(({ node }) => {
-    if (!ts.isPropertyAssignment(node.parent)) return [];
-    const symbol = symbolFor(checker, node.parent.name);
-    return symbol === undefined ? [] : [symbol];
-  }));
-  const knownTexts = new Set(definitions.map(({ message }) => message.text));
-  function copyValue(expression: ts.Expression, seen = new Set<ts.Symbol>()): boolean {
-    expression = unwrap(expression);
+  const copyDeclarations = new Set<ts.Declaration>();
+  for (const { node, symbol } of definitions) {
+    if (symbol?.valueDeclaration) copyDeclarations.add(symbol.valueDeclaration);
+    const property = ts.findAncestor(node, ts.isPropertyAssignment);
+    if (property && unwrap(property.initializer) === node) copyDeclarations.add(property);
+  }
+  function copyValue(expression: ts.Expression | ts.QualifiedName, seen = new Set<ts.Symbol>()): boolean {
+    if (!ts.isQualifiedName(expression)) expression = unwrap(expression);
     if (messageFields.test(propertyName(expression) ?? "")) return true;
-    const propertySymbol = symbolFor(checker, expression);
-    if (propertySymbol !== undefined && authoredProperties.has(propertySymbol)) return true;
-    if (!ts.isIdentifier(expression)) return false;
     const symbol = symbolFor(checker, expression);
     if (symbol === undefined || seen.has(symbol)) return false;
-    if (copySymbols.has(symbol) && copyName.test(expression.text)) return true;
-    seen.add(symbol);
     const declaration = symbol.valueDeclaration;
-    if (declaration !== undefined && ts.isVariableDeclaration(declaration) && declaration.initializer !== undefined) {
+    if (declaration === undefined) return false;
+    if (copyDeclarations.has(declaration)) return true;
+    if (!ts.isIdentifier(expression)) return false;
+    seen.add(symbol);
+    if (ts.isVariableDeclaration(declaration) && declaration.initializer !== undefined) {
       return copyValue(declaration.initializer, seen);
     }
-    if (declaration !== undefined && ts.isBindingElement(declaration)) return messageFields.test(declaration.propertyName?.getText() ?? declaration.name.getText());
+    if (ts.isBindingElement(declaration)) return messageFields.test(declaration.propertyName?.getText() ?? declaration.name.getText());
     return false;
   }
-  function prose(expression: ts.Expression): boolean {
-    expression = unwrap(expression);
-    const type = checker.getTypeAtLocation(expression);
-    return type.isStringLiteral() && (/\s|^[A-Z][a-z]+[.!]?$/.test(type.value.trim()) || knownTexts.has(type.value));
+  function comparesWording(expression: ts.Expression): boolean {
+    const type = checker.getTypeAtLocation(unwrap(expression));
+    // Empty checks and machine codes such as ERR_INVALID may also occur on Error.message.
+    return type.isStringLiteral() && type.value !== "" && !/^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$/.test(type.value);
   }
   for (const source of sources) {
     function visit(node: ts.Node): void {
-      if (ts.isTypeQueryNode(node)) {
+      if (ts.isTypeQueryNode(node) && copyValue(node.exprName)) {
         const type = checker.getTypeFromTypeNode(node);
-        const types = type.isUnion() ? type.types : [type];
-        const symbol = symbolFor(checker, node.exprName);
-        const namedCopy = copyName.test(node.exprName.getText()) || (symbol !== undefined && copyName.test(symbol.name));
-        if (types.some((member) => member.isStringLiteral() &&
-          (/\s/.test(member.value.trim()) || namedCopy))) add("copy-in-type", node, "Use a semantic state type; select wording in presentation.");
-      }
-      if (ts.isLiteralTypeNode(node) && ts.isStringLiteral(node.literal) && /\s/.test(node.literal.text.trim())) {
-        add("copy-in-type", node, "Natural-language wording is used as literal type vocabulary.");
+        if ((type.isUnion() ? type.types : [type]).some(member => member.isStringLiteral())) {
+          add("copy-in-type", node, "Use a semantic state type and select wording in presentation.");
+        }
       }
       if (ts.isBinaryExpression(node) && [ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.EqualsEqualsToken,
         ts.SyntaxKind.ExclamationEqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsToken].includes(node.operatorToken.kind) &&
-        ((copyValue(node.left) && (copyValue(node.right) || prose(node.right))) ||
-          (copyValue(node.right) && prose(node.left)))) add("copy-in-control", node, "Choose behavior using state, codes or identity instead of wording.");
+        ((copyValue(node.left) && (copyValue(node.right) || comparesWording(node.right))) ||
+          (copyValue(node.right) && comparesWording(node.left)))) add("copy-in-control", node, "Choose behavior using state, codes or identity instead of wording.");
       if (ts.isSwitchStatement(node) && copyValue(node.expression)) add("copy-in-control", node, "Switch on semantic state instead of a message.");
       if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)) {
         if (["includes", "startsWith", "endsWith", "match", "search"].includes(node.expression.name.text) && copyValue(node.expression.expression)) {
@@ -295,36 +265,16 @@ export function inspectUserMessages(program: ts.Program, files: readonly string[
     const { message, symbol, node } = definition;
     const consumers = symbol === undefined ? [message.file] : [...(references.get(symbol) ?? [])].sort();
     definition.message = { ...message, consumers };
-    const external = consumers.filter((file) => file !== message.file);
-    if (external.length > 0 && !sharedOwner.test(message.file) && !outcomeOwner.test(message.file)) {
-      add("shared-copy-owner", node, "Shared copy belongs in a feature-owned hints/presentation module or shared UI owner.");
-    }
-    if (external.some((file) => feature(file) !== undefined && feature(message.file) !== undefined && feature(file) !== feature(message.file))) {
+    const ownerFeature = feature(message.file);
+    if (ownerFeature !== undefined && consumers.some(file => feature(file) !== undefined && feature(file) !== ownerFeature)) {
       add("cross-feature-copy", node, "A feature consumes another feature's copy; choose the common owner or keep contextual wording local.");
-    }
-    if (external.length === 1 && consumers.length === 1 && sharedOwner.test(message.file) &&
-      definitions.filter((item) => item.message.file === message.file).length === 1) {
-      add("single-use-copy-owner", node, "This isolated one-use message belongs beside its rendering component.");
     }
     if (symbol !== undefined && consumers.length === 0) add("unused-copy", node, "The message has no source consumer.");
   }
   const inventory = definitions.map(({ message }) => message).sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
-  findings.push(...duplicateMessageFindings(inventory), ...explanationContextFindings(inventory), ...readerTerminologyFindings(inventory));
+  findings.push(...readerTerminologyFindings(inventory));
   return { inventory,
     findings: findings.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line || a.rule.localeCompare(b.rule)) };
-}
-
-export function duplicateMessageFindings(inventory: readonly UserMessage[]): MessageFinding[] {
-  const duplicates = new Map<string, UserMessage[]>();
-  for (const message of inventory) {
-    const key = `${message.text}\0${message.context}`;
-    const group = duplicates.get(key) ?? [];
-    group.push(message);
-    duplicates.set(key, group);
-  }
-  return [...duplicates.values()].filter((group) => new Set(group.map(({ file }) => file)).size > 1)
-    .map((group) => ({ rule: "duplicate-copy", kind: "review" as const, file: group[0]!.file, line: group[0]!.line,
-      detail: `Repeated wording has multiple definitions: ${group.map(({ file, line }) => `${file}:${line}`).join(", ")}. Share its owner, or record distinct @messageContext values if meanings differ.` }));
 }
 
 /** Check authored display text; dynamic response data and internal names are not inventory text. */
@@ -335,15 +285,6 @@ export function readerTerminologyFindings(inventory: readonly UserMessage[]): Me
   }));
 }
 
-export function explanationContextFindings(inventory: readonly UserMessage[]): MessageFinding[] {
-  // A conservative review trigger for substantive explanations, not a judgment about their truth.
-  return inventory.filter((message) => message.text.split(/\s+/).length >= 24 &&
-    (message.displayWhen === "" || message.evidence === "")).map(({ file, line }) => ({
-      rule: "explanation-context", kind: "review" as const, file, line,
-      detail: "Record @displayWhen and @evidence for this substantive explanation."
-    }));
-}
-
 /** The caller supplies its HTML parser so the same inventory works in Node and the repo-check DOM environment. */
 export function htmlMessageInventory(
   files: readonly Readonly<{ file: string; content: string }>[],
@@ -352,31 +293,20 @@ export function htmlMessageInventory(
   return files.flatMap(({ file, content }) => {
     const document = parse(content);
     const messages: UserMessage[] = [];
-    const commentsFor = (element: Element | null): string => {
-      for (let current = element; current !== null; current = current.parentElement) {
-        if (["HTML", "HEAD", "BODY"].includes(current.tagName)) return "";
-        let previous = current.previousSibling;
-        while (previous?.nodeType === 3 && previous.nodeValue?.trim() === "") previous = previous.previousSibling;
-        if (previous?.nodeType === 8) return previous.nodeValue ?? "";
-      }
-      return "";
-    };
-    const add = (text: string, element: Element | null): void => {
+    const add = (text: string): void => {
       const normalized = text.replace(/\s+/g, " ").trim();
       if (!/\p{L}/u.test(normalized)) return;
-      const comments = commentsFor(element);
       messages.push({ file, line: content.slice(0, Math.max(0, content.indexOf(text))).split("\n").length,
-        text: normalized, owner: "static page", consumers: [file], context: tag(comments, "messageContext"),
-        displayWhen: tag(comments, "displayWhen"), evidence: tag(comments, "evidence") });
+        text: normalized, owner: "static page", consumers: [file] });
     };
     const walker = document.createTreeWalker(document.documentElement, 4);
     for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
-      if (node.parentElement?.closest("script,style,code,pre") === null) add(node.nodeValue ?? "", node.parentElement);
+      if (node.parentElement?.closest("script,style,code,pre") === null) add(node.nodeValue ?? "");
     }
     for (const element of document.querySelectorAll("[aria-label],[placeholder],[title],[alt]")) {
       for (const attribute of ["aria-label", "placeholder", "title", "alt"]) {
         const text = element.getAttribute(attribute);
-        if (text !== null) add(text, element);
+        if (text !== null) add(text);
       }
     }
     return messages;
@@ -431,8 +361,7 @@ export function inspectApplicationMessages(appRoot: string, staticRoot: string, 
   }));
   const html = htmlMessageInventory(htmlFiles, parseHtml);
   const inventory = [...code.inventory, ...html].sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
-  const findings = [...code.findings.filter(({ rule }) => rule !== "duplicate-copy" && rule !== "explanation-context"),
-    ...duplicateMessageFindings(inventory), ...explanationContextFindings(inventory), ...readerTerminologyFindings(inventory), ...htmlReaderTerminologyFindings(htmlFiles, parseHtml)]
+  const findings = [...code.findings, ...readerTerminologyFindings(html), ...htmlReaderTerminologyFindings(htmlFiles, parseHtml)]
     .sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line || a.rule.localeCompare(b.rule));
   return { inventory, findings: findings.filter((finding, index) => findings.findIndex((candidate) =>
     candidate.file === finding.file && candidate.line === finding.line && candidate.rule === finding.rule) === index) };

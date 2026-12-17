@@ -19,22 +19,12 @@ import { selectedJobRequestTarget, type SelectedJob } from "./selected-job-state
 import type { WorkspaceCommands } from "./workspace-view";
 import { RESOURCE_LABELS } from "../../ui/resource-presentation";
 
-/**
- * @displayWhen The attachment-recovery disclosure offers Forget attachment recovery.
- * @evidence Discard clears the local recovery record, including draft and observations, while preserving the current view and sending no attachment mutation.
- */
 const FORGET_ATTACHMENT_RECOVERY_MESSAGE = "This clears the recovery reminder, draft and history without changing the Job’s attachments or discarding an open edit.";
 
-/**
- * @displayWhen Attachment recovery has a current matching Job read and retains a draft for review.
- * @evidence A later Save replaces the entire attachment list without a concurrency precondition; readback does not establish the earlier write outcome.
- */
+// Save replaces the entire attachment list without a concurrency precondition.
 const ATTACHMENT_RECOVERY_SAVE_MESSAGE = "Review your draft with “Edit upload selection” before saving. Saving replaces all of this Job’s attachments and may overwrite changes since you last read them.";
 
-/**
- * @displayWhen The user opens recovery details before another attachment change.
- * @evidence Readback requires matching API, principal, Project and Job; it returns current membership, not an earlier receipt or proof of file-byte availability.
- */
+// Readback can establish current membership only. The earlier write outcome and byte availability remain unknown.
 const ATTACHMENT_RECOVERY_READ_MESSAGE = "Check that this workspace uses the API shown here. Choose a credential for the account shown under “Signed by”, then select this Project and Job. Choose “Load upload selection” to read the Job’s current attachment list before making changes.";
 
 type Props = Readonly<{

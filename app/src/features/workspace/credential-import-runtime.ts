@@ -170,10 +170,6 @@ export function createCredentialImportRuntime(
     try {
       document = await loadDocument();
     } catch (error) {
-      /**
-       * @displayWhen Invitation document loading rejects without a structured acceptance error.
-       * @evidence The browser received no credential document and cannot infer whether the invitation endpoint accepted the request.
-       */
       const message = error instanceof InvitationAcceptanceError
         ? error.message
         : "No credential response was received, so invitation acceptance is unconfirmed. Check your connection before retrying “Activate”. Each accepted request is recorded as an invitation use.";
@@ -186,18 +182,11 @@ export function createCredentialImportRuntime(
         ? await importText(document, attempt, true)
         : { status: "failed", message: "Credential loading was interrupted in this browser. Reopen the workspace and the original invitation link." };
     } catch {
-      /**
-       * @displayWhen Credential setup throws after an accepted invitation document was received.
-       * @evidence API acceptance precedes local credential setup; a local failure cannot undo or establish completion of that setup.
-       */
+      // The API has already accepted the invitation even if local credential setup fails.
       return { status: "failed", message:
         "The API accepted the invitation, but this browser could not finish setting up the credential. Report this error to the workspace operator before retrying. Each accepted request is recorded as an invitation use."
       };
     }
-    /**
-     * @displayWhen Local credential admission returns a failure after invitation acceptance.
-     * @evidence The accepted response establishes invitation use, while the admission result explains the local loading failure.
-     */
     return completion.status === "imported" ? completion : { status: "failed", message:
       `The API accepted the invitation. ${completion.message} To import a replacement document, dismiss this invitation card first. Each accepted request is recorded as an invitation use.`
     };

@@ -157,7 +157,6 @@ function renderNotFound(rootElement: HTMLElement): void {
 
   const workspaceLink = document.createElement("a");
   workspaceLink.href = "/";
-  /** @messageContext Entry-module navigation from an unknown application route. */
   workspaceLink.textContent = "Open the workspace";
 
   const main = document.createElement("main");
@@ -168,12 +167,12 @@ function renderNotFound(rootElement: HTMLElement): void {
   rootElement.replaceChildren(main);
 }
 
+// Keep recovery free of runtime imports so a failed module load cannot disable it.
 function renderStartupFailure(
   rootElement: HTMLElement,
   diagnostic: string | undefined,
   invitationCaptured: boolean
 ): void {
-  /** @messageContext Application entry startup failed after the import-free guard handed off. */
   const failureLabel = "Workspace unavailable";
   document.title = failureLabel;
 
@@ -196,10 +195,7 @@ function renderStartupFailure(
       : "The application could not complete startup, so the workspace was not opened.";
 
   const recovery = document.createElement("p");
-  /**
-   * @displayWhen Startup reports a contract mismatch, application-file loading failure, or another bootstrap failure.
-   * @evidence The caught diagnostic selects recovery advice; a failed dynamic import cannot identify every network or deployment cause.
-   */
+  // A failed dynamic import alone cannot distinguish a network outage from a deployment change.
   recovery.textContent = contractMismatch
     ? "Reload the page to fetch a complete copy of the current application. If the problem continues, contact the application operator and ask them to rebuild and redeploy the application from one revision."
     : applicationFileFailure
@@ -208,7 +204,6 @@ function renderStartupFailure(
 
   const reload = document.createElement("button");
   reload.type = "button";
-  /** @messageContext Entry-module startup recovery; this renderer must not acquire runtime imports. */
   reload.textContent = "Reload page";
   reload.addEventListener("click", () => window.location.reload());
 

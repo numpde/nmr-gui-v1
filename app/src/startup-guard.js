@@ -6,7 +6,6 @@ window.addEventListener("error", function (event) {
     const root = document.getElementById("root");
     if (!root?.querySelector(".startup-status [role=status]")) return;
 
-    /** @messageContext Import-free guard shown when startup scripts cannot load. */
     const failureLabel = "Workspace unavailable";
     document.title = failureLabel;
     const main = document.createElement("main");
@@ -26,14 +25,9 @@ window.addEventListener("error", function (event) {
         }).join("; ")
       : "Startup script: " + new URL(script.src).pathname.slice(0, 500) + ". The browser did not provide the failed dependency or HTTP status.";
     const recovery = document.createElement("p");
-    /**
-     * @displayWhen The import-free guard observes a startup script load failure.
-     * @evidence Browser script errors and resource timing provide limited diagnostics; the application bundle has not started.
-     */
     recovery.textContent = "Reload the page to try again. If loading still fails, report this message to the application operator. The browser console may show more details about the blocked request.";
     const reload = document.createElement("button");
     reload.type = "button";
-    /** @messageContext Import-free script-load recovery; no application modules are available. */
     reload.textContent = "Reload page";
     reload.addEventListener("click", function () { window.location.reload(); });
     main.append(heading, message, evidence, recovery, reload);

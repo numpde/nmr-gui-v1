@@ -208,10 +208,6 @@ export async function runJobCreate(
     return {
       status: "unconfirmed",
       cause: "timeout",
-      /**
-       * @displayWhen Job submission reaches the transport timeout without a response.
-       * @evidence The signed request may have reached the API; retry preserves the same operation and submission identity.
-       */
       message: "The API may have received the submission, but no response was received before the timeout. The Job may have been created. Retry the same submission."
     };
   }
@@ -244,10 +240,6 @@ export async function runJobCreate(
   return {
     status: "unconfirmed",
     cause: "network-error",
-    /**
-     * @displayWhen The submission connection fails without an authoritative response.
-     * @evidence No response proves rejection or creation; the original operation identity makes a retry target the same submission.
-     */
     message: "The API may have received the submission, but the connection failed before a response was received. The Job may have been created. Retry the same submission."
   };
 }

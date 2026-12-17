@@ -36,7 +36,6 @@ type JobCardStatus = Readonly<{
 
 const JOB_SUBMISSION_STATUS = {
   editing: { mark: "edit", label: LOCAL_STATE_LABELS.draft },
-  /** @messageContext A Job submission is being cryptographically signed. */
   signing: { mark: "progress", label: "Signing" },
   "awaiting-confirmation": {
     mark: "progress",
@@ -44,7 +43,6 @@ const JOB_SUBMISSION_STATUS = {
   },
   unconfirmed: { mark: "unknown", label: "Submission unconfirmed" },
   rejected: { mark: "failure", label: "Submission rejected" },
-  /** @messageContext A Job submission has been committed, rather than a creation timestamp caption. */
   committed: { mark: "success", label: "Created" }
 } as const satisfies Readonly<Record<JobCreatePanelMode["kind"], JobCardStatus>>;
 

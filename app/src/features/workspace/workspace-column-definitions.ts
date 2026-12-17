@@ -10,10 +10,6 @@ export const WORKSPACE_COLUMN_DEFINITIONS = {
   },
   analyses: {
     title: "Analyses",
-    /**
-     * @displayWhen The Analyses column help is opened.
-     * @evidence Analysis kinds describe task contracts; Project discovery determines which kinds this Project enables.
-     */
     description: "An analysis type defines a job’s requested task—for example, molecular-structure inference from unassigned peak lists and a formula. Each project enables its own set."
   },
   providers: {
@@ -22,10 +18,6 @@ export const WORKSPACE_COLUMN_DEFINITIONS = {
   },
   uploads: {
     title: RESOURCE_LABELS.uploads,
-    /**
-     * @displayWhen The Uploads column help is opened.
-     * @evidence Directory metadata identifies Project uploads; it does not prove publication, download availability or attachment eligibility.
-     */
     description: "Files belong to the project and can be attached to jobs. Listed metadata does not guarantee that a file is available for download or attachment."
   },
   "upload-details": {
