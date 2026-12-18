@@ -151,15 +151,12 @@ function createHarness(options: HarnessOptions = {}) {
     order.push("semantic");
     return realBeginRead(scope, target);
   });
-  const completeRead = vi.fn((
-    attempt: Parameters<typeof realCompleteRead>[0],
-    result: Parameters<typeof realCompleteRead>[1]
-  ) => {
+  const completeRead = vi.fn((...args: Parameters<typeof realCompleteRead>) => {
     completionCalls += 1;
     if (options.completeReadThrowsOnce === true && completionCalls === 1) {
       throw new Error("private response-processing failure");
     }
-    return realCompleteRead(attempt, result);
+    return realCompleteRead(...args);
   });
   const begin = vi.fn(() => {
     order.push("request");
@@ -240,6 +237,39 @@ const refreshedAttempt: ExecutionAttemptListItem = {
 };
 
 describe("ExecutionAttempt read coordinator", () => {
+  it.each(["repeated page", "timeout"])("keeps the previous list after a second-page %s and accepts a fresh retry", async failure => {
+    const previous = { ...refreshedAttempt, executionAttemptRef: executionAttemptRef(`execution_attempt:sha256:${"2".repeat(64)}`) };
+    const saved = testExecutionAttemptListCursor("previous");
+    const page = (item: ExecutionAttemptListItem, nextCursor: typeof CURSOR | null) =>
+      ({ ...successResult(), response: { attempts: [item], nextCursor } });
+    const runner = vi.fn<Runner>()
+      .mockResolvedValueOnce(page(refreshedAttempt, CURSOR))
+      .mockResolvedValueOnce(failure === "timeout"
+        ? { status: "timeout", message: `Timed out loading ${CURSOR}` }
+        : page(refreshedAttempt, null))
+      .mockResolvedValueOnce(page(refreshedAttempt, CURSOR))
+      .mockResolvedValueOnce(page(previous, null));
+    const h = createHarness({
+      initialState: { ...SCOPE, status: "success", attempts: [previous], cursorHistory: [saved], nextCursor: null },
+      runner
+    });
+
+    await h.coordinator.refresh();
+    expect(h.controller.read()).toMatchObject({
+      status: "error", attempts: [previous], cursorHistory: [saved],
+      message: expect.stringContaining(failure === "timeout" ? "Timed out" : "repeated list data")
+    });
+    expect(JSON.stringify(h.controller.read())).not.toContain(CURSOR);
+    expect(h.onUpdateEvent).not.toHaveBeenCalled();
+
+    await h.coordinator.refresh();
+    expect(h.controller.read()).toMatchObject({
+      status: "success", attempts: [refreshedAttempt, previous], cursorHistory: [CURSOR], nextCursor: null
+    });
+    expect(runner).toHaveBeenCalledTimes(4);
+    expect(h.onUpdateEvent).toHaveBeenCalledOnce();
+  });
+
   it("emits one changed-refresh event after settlement, with the original selection", async () => {
     const response = { ...successResult(), response: { ...successResult().response, attempts: [refreshedAttempt] } };
     const h = createHarness({ runnerResult: response });

@@ -1,5 +1,4 @@
-import { createResourcePageRevalidation, executeResourcePageRevalidation, type ResourceRevalidation } from "../resource-revalidation";
-import type { ReadRejection } from "../read-update";
+import { acceptResourcePage, createResourcePageRevalidation, executeResourcePageRevalidation } from "../resource-revalidation";
 import type { ApiClient } from "../../../api/client";
 import {
   buildJobAnalysisResultListUrl,
@@ -119,24 +118,10 @@ export function createAnalysisResultListCoordinator(
         signal
       }),
       accept: (incoming, evidenceSecrets) => {
-        let result = incoming;
-        let revalidation: ResourceRevalidation<(typeof started.attempt.running.cursorHistory)[number]> = {};
-        let pageRejection: ReadRejection | null = null;
-        if (incoming.status === "success" && incoming.response.jobRef === scope.jobRef && pageRead !== undefined) {
-          const decision = pageRead.accept({ items: incoming.response.results, nextCursor: incoming.response.nextCursor });
-          if (decision.kind === "continue") {
-            continueWith(decision.cursor);
-            return developerSnapshotFromResult(incoming, evidenceSecrets);
-          }
-          if (decision.kind === "rejected") {
-            pageRejection = decision.rejection;
-            revalidation = { rejection: decision.rejection };
-            result = { status: "malformed-success", httpStatus: incoming.httpStatus, problem: { status: incoming.httpStatus, title: decision.rejection.message } };
-          } else {
-            result = { ...incoming, response: { ...incoming.response, results: decision.page.items, nextCursor: decision.page.nextCursor } };
-            revalidation = { cursorHistory: decision.page.cursorHistory };
-          }
-        }
+        const page = acceptResourcePage(pageRead, incoming, "results", continueWith,
+          response => response.jobRef === scope.jobRef);
+        if (!page) return developerSnapshotFromResult(incoming, evidenceSecrets);
+        const { result, revalidation } = page;
         const update = ports.controller.completeListRead(
           started.attempt,
           result.status === "success"
@@ -152,7 +137,7 @@ export function createAnalysisResultListCoordinator(
         }
         return developerSnapshotFromReadUpdate(
           incoming,
-          update.rejection ?? pageRejection,
+          update.rejection ?? revalidation.rejection ?? null,
           evidenceSecrets
         );
       },

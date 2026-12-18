@@ -1,5 +1,4 @@
-import { createResourcePageRevalidation, executeResourcePageRevalidation, type ResourceRevalidation } from "../resource-revalidation";
-import type { ReadRejection } from "../read-update";
+import { acceptResourcePage, createResourcePageRevalidation, executeResourcePageRevalidation } from "../resource-revalidation";
 import type { UploadMetadata } from "../../../api/upload-metadata";
 import type { SelectedUploadController } from "../selected-upload-controller";
 import type { SelectedUploadTarget } from "../selected-upload-state";
@@ -57,24 +56,9 @@ export function createUploadListReadCoordinator(ports: Readonly<{
           url: buildUploadListUrl(ports.readApiClient(), scope.projectRef, cursor) }),
         invoke: (signedRequest, signal) => ports.runUploadList({ signedRequest, signal, expectedApiOrigin: scope.apiOrigin }),
         accept: (incoming) => {
-          let result = incoming;
-          let revalidation: ResourceRevalidation<(typeof attempt.consumedCursors)[number]> = {};
-          let pageRejection: ReadRejection | null = null;
-          if (incoming.status === "success" && pageRead !== undefined) {
-            const decision = pageRead.accept({ items: incoming.response.uploads, nextCursor: incoming.response.nextCursor });
-            if (decision.kind === "continue") {
-              continueWith(decision.cursor);
-              return developerSnapshotFromResult(incoming, renderSecrets);
-            }
-            if (decision.kind === "rejected") {
-              pageRejection = decision.rejection;
-              revalidation = { rejection: decision.rejection };
-              result = { status: "malformed-success", httpStatus: incoming.httpStatus, problem: { status: incoming.httpStatus, title: decision.rejection.message } };
-            } else {
-              result = { ...incoming, response: { ...incoming.response, uploads: decision.page.items, nextCursor: decision.page.nextCursor } };
-              revalidation = { cursorHistory: decision.page.cursorHistory };
-            }
-          }
+          const page = acceptResourcePage(pageRead, incoming, "uploads", continueWith);
+          if (!page) return developerSnapshotFromResult(incoming, renderSecrets);
+          const { result, revalidation } = page;
           ports.controller.completeRead(attempt, ports.readScope(), result.status === "success"
             ? result : discoveryFailureFromResult(result, renderSecrets), revalidation);
           if (result.status === "success" && ports.controller.read().status === "success" && selected.status === "success" &&
@@ -84,7 +68,7 @@ export function createUploadListReadCoordinator(ports: Readonly<{
               ports.selectedUploadController.acceptMetadata(selected.target, upload);
             }
           }
-          return developerSnapshotFromReadUpdate(incoming, pageRejection, renderSecrets);
+          return developerSnapshotFromReadUpdate(incoming, revalidation.rejection ?? null, renderSecrets);
         },
         fail: () => ports.controller.completeRead(attempt, ports.readScope(), {
           status: "invalid", message: "Could not load Uploads. Refresh Uploads to try again."

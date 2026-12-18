@@ -1,5 +1,4 @@
-import { createResourcePageRevalidation, executeResourcePageRevalidation, type ResourceRevalidation } from "../resource-revalidation";
-import type { ReadRejection } from "../read-update";
+import { acceptResourcePage, createResourcePageRevalidation, executeResourcePageRevalidation } from "../resource-revalidation";
 import type { ApiClient } from "../../../api/client";
 import {
   buildJobExecutionAttemptListUrl,
@@ -126,24 +125,9 @@ export function createExecutionAttemptReadCoordinator(
         signal
       }),
       accept: (incoming, secrets) => {
-        let result = incoming;
-        let revalidation: ResourceRevalidation<(typeof attempt.running.cursorHistory)[number]> = {};
-        let pageRejection: ReadRejection | null = null;
-        if (incoming.status === "success" && pageRead !== undefined) {
-          const decision = pageRead.accept({ items: incoming.response.attempts, nextCursor: incoming.response.nextCursor });
-          if (decision.kind === "continue") {
-            continueWith(decision.cursor);
-            return developerSnapshotFromResult(incoming, secrets);
-          }
-          if (decision.kind === "rejected") {
-            pageRejection = decision.rejection;
-            revalidation = { rejection: decision.rejection };
-            result = { status: "malformed-success", httpStatus: incoming.httpStatus, problem: { status: incoming.httpStatus, title: decision.rejection.message } };
-          } else {
-            result = { ...incoming, response: { ...incoming.response, attempts: decision.page.items, nextCursor: decision.page.nextCursor } };
-            revalidation = { cursorHistory: decision.page.cursorHistory };
-          }
-        }
+        const page = acceptResourcePage(pageRead, incoming, "attempts", continueWith);
+        if (!page) return developerSnapshotFromResult(incoming, secrets);
+        const { result, revalidation } = page;
         const update = ports.controller.completeRead(
           attempt,
           result.status === "success"
@@ -172,7 +156,7 @@ export function createExecutionAttemptReadCoordinator(
         }
         return developerSnapshotFromReadUpdate(
           incoming,
-          update.rejection ?? pageRejection,
+          update.rejection ?? revalidation.rejection ?? null,
           secrets
         );
       },

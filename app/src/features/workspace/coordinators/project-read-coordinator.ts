@@ -1,5 +1,4 @@
-import { createResourcePageRevalidation, executeResourcePageRevalidation, type ResourceRevalidation } from "../resource-revalidation";
-import type { ReadRejection } from "../read-update";
+import { acceptResourcePage, createResourcePageRevalidation, executeResourcePageRevalidation, type ResourceRevalidation } from "../resource-revalidation";
 /**
  * Runs signed Project-directory reads without owning Project selection
  * transitions. The Project controller owns exact attempt admission and
@@ -165,24 +164,9 @@ export function createProjectReadCoordinator(
           signal
         }),
         accept: (incoming, evidenceSecrets) => {
-          let result = incoming;
-          let revalidation: ResourceRevalidation<(typeof attempt.running.cursorHistory)[number]> = {};
-          let pageRejection: ReadRejection | null = null;
-          if (incoming.status === "success" && pageRead !== undefined) {
-            const decision = pageRead.accept({ items: incoming.response.projects, nextCursor: incoming.response.nextCursor });
-            if (decision.kind === "continue") {
-              continueWith(decision.cursor);
-              return developerSnapshotFromResult(incoming, evidenceSecrets);
-            }
-            if (decision.kind === "rejected") {
-              pageRejection = decision.rejection;
-              revalidation = { rejection: decision.rejection };
-              result = { status: "malformed-success", httpStatus: incoming.httpStatus, problem: { status: incoming.httpStatus, title: decision.rejection.message } };
-            } else {
-              result = { ...incoming, response: { ...incoming.response, projects: decision.page.items, nextCursor: decision.page.nextCursor } };
-              revalidation = { cursorHistory: decision.page.cursorHistory };
-            }
-          }
+          const page = acceptResourcePage(pageRead, incoming, "projects", continueWith);
+          if (!page) return developerSnapshotFromResult(incoming, evidenceSecrets);
+          const { result, revalidation } = page;
           const settlement = settleProjectRead(
             attempt,
             result.status === "success"
@@ -192,7 +176,7 @@ export function createProjectReadCoordinator(
           );
           return developerSnapshotFromReadUpdate(
             incoming,
-            settlement.rejection ?? pageRejection,
+            settlement.rejection ?? revalidation.rejection ?? null,
             evidenceSecrets
           );
         },

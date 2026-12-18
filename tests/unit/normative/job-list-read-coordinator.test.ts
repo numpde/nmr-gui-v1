@@ -22,6 +22,7 @@ import type { ProjectSelectionTarget } from "../../../src/features/workspace/pro
 import { createSignedRequestRuntime } from "../../../src/features/workspace/signed-request-runtime";
 import { CLIENT_SIGNING_JSON } from "../helpers/client-signing-credential";
 import { testJobListCursor } from "../helpers/list-cursor-token";
+import { jobSnapshot } from "../helpers/job-snapshot";
 import { principalRef, projectRef } from "../helpers/public-api-refs";
 import { createAutomaticEffectChain, jobListEffect } from "../../../src/features/workspace/automatic-effect-chain";
 
@@ -130,6 +131,23 @@ function createHarness(options: Readonly<{
 }
 
 describe("Job-list read coordinator", () => {
+  it("rejects a foreign Project page before signing its continuation", async () => {
+    const jobs = [jobSnapshot({ projectRef: scope.projectRef })];
+    const h = createHarness({ initialList: {
+      ...scope, ...result(), response: { ...result().response, jobs }, cursorHistory: []
+    } });
+    h.runJobList.mockResolvedValueOnce({
+      ...result(), response: {
+        ...result().response, projectRef: projectRef("project:other"), nextCursor: testJobListCursor("page-two")
+      }
+    });
+
+    h.coordinator.refresh();
+    await vi.waitFor(() => expect(h.applyJobListSettlement).toHaveBeenCalledOnce());
+    expect(h.sign).toHaveBeenCalledOnce();
+    expect(h.controller.read().list).toMatchObject({ status: "malformed-success", response: { jobs } });
+  });
+
   it("drops old settlement consequences when the Project selection changes during publication", async () => {
     const settled = vi.fn();
     const harness = createHarness({ onSettlement: settled });

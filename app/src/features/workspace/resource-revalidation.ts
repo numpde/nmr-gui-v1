@@ -1,3 +1,4 @@
+import { malformedSignedReadFailure, type SignedReadFailure } from "../../api/signed-read-failure";
 import type { ReadRejection } from "./read-update";
 import { sameResourceValue } from "./resource-observation";
 import { advanceCursorHistory } from "./page-target";
@@ -57,6 +58,41 @@ export function createResourcePageRevalidation<Item, Cursor extends string>(
       }
       return { kind: "complete", page: { items, nextCursor: page.nextCursor, cursorHistory: history } };
     }
+  };
+}
+
+type ListResult<Response> = SignedReadFailure | { status: "success"; httpStatus: 200; response: Response };
+
+/** Keep the original response for evidence while settling only the complete refresh. */
+export function acceptResourcePage<
+  Item, Cursor extends string, Field extends string,
+  Response extends Record<Field, readonly Item[]> & { nextCursor: Cursor | null }
+>(
+  read: ReturnType<typeof createResourcePageRevalidation<Item, Cursor>> | undefined,
+  incoming: ListResult<Response>,
+  field: Field,
+  continueWith: (cursor: Cursor) => void,
+  matchesScope: (response: Response) => boolean = () => true
+): { result: ListResult<Response>; revalidation: ResourceRevalidation<Cursor> } | undefined {
+  if (!read || incoming.status !== "success" || !matchesScope(incoming.response)) {
+    return { result: incoming, revalidation: {} };
+  }
+
+  const { response } = incoming;
+  const decision = read.accept({ items: response[field], nextCursor: response.nextCursor });
+  if (decision.kind === "continue") {
+    continueWith(decision.cursor);
+    return undefined;
+  }
+  if (decision.kind === "rejected") return {
+    result: malformedSignedReadFailure(incoming.httpStatus, decision.rejection.message),
+    revalidation: { rejection: decision.rejection }
+  };
+
+  const { items, nextCursor, cursorHistory } = decision.page;
+  return {
+    result: { ...incoming, response: { ...response, [field]: items, nextCursor } },
+    revalidation: { cursorHistory }
   };
 }
 

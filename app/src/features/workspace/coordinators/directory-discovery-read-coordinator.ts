@@ -1,5 +1,4 @@
-import { createResourcePageRevalidation, executeResourcePageRevalidation, type ResourceRevalidation } from "../resource-revalidation";
-import type { ReadRejection } from "../read-update";
+import { acceptResourcePage, createResourcePageRevalidation, executeResourcePageRevalidation, type ResourceRevalidation } from "../resource-revalidation";
 import type { AnalysisKindRef } from "../../../api/analysis-kind-ref";
 import {
   buildAnalysisKindListUrl,
@@ -221,24 +220,10 @@ export function createDirectoryDiscoveryReadCoordinator(
         }),
         sensitiveQueryNames: ["project_ref"],
         accept: (incoming, evidenceSecrets) => {
-          let result = incoming;
-          let revalidation: ResourceRevalidation<(typeof attempt.running.cursorHistory)[number]> = {};
-          let pageRejection: ReadRejection | null = null;
-          if (incoming.status === "success" && incoming.response.projectRef === scope.projectRef && pageRead !== undefined) {
-            const decision = pageRead.accept({ items: incoming.response.analysisKinds, nextCursor: incoming.response.nextCursor });
-            if (decision.kind === "continue") {
-              continueWith(decision.cursor);
-              return developerSnapshotFromResult(incoming, evidenceSecrets);
-            }
-            if (decision.kind === "rejected") {
-              pageRejection = decision.rejection;
-              revalidation = { rejection: decision.rejection };
-              result = { status: "malformed-success", httpStatus: incoming.httpStatus, problem: { status: incoming.httpStatus, title: decision.rejection.message } };
-            } else {
-              result = { ...incoming, response: { ...incoming.response, analysisKinds: decision.page.items, nextCursor: decision.page.nextCursor } };
-              revalidation = { cursorHistory: decision.page.cursorHistory };
-            }
-          }
+          const page = acceptResourcePage(pageRead, incoming, "analysisKinds", continueWith,
+            response => response.projectRef === scope.projectRef);
+          if (!page) return developerSnapshotFromResult(incoming, evidenceSecrets);
+          const { result, revalidation } = page;
           const settlement = settleAnalysisKindRead(
             attempt,
             result.status === "success"
@@ -249,7 +234,7 @@ export function createDirectoryDiscoveryReadCoordinator(
           );
           return developerSnapshotFromReadUpdate(
             incoming,
-            settlement.rejection ?? pageRejection,
+            settlement.rejection ?? revalidation.rejection ?? null,
             evidenceSecrets
           );
         },
@@ -355,24 +340,9 @@ export function createDirectoryDiscoveryReadCoordinator(
         }),
         sensitiveQueryNames: ["project_ref", "analysis_kind_ref"],
         accept: (incoming, evidenceSecrets) => {
-          let result = incoming;
-          let revalidation: ResourceRevalidation<(typeof attempt.running.cursorHistory)[number]> = {};
-          let pageRejection: ReadRejection | null = null;
-          if (incoming.status === "success" && pageRead !== undefined) {
-            const decision = pageRead.accept({ items: incoming.response.providers, nextCursor: incoming.response.nextCursor });
-            if (decision.kind === "continue") {
-              continueWith(decision.cursor);
-              return developerSnapshotFromResult(incoming, evidenceSecrets);
-            }
-            if (decision.kind === "rejected") {
-              pageRejection = decision.rejection;
-              revalidation = { rejection: decision.rejection };
-              result = { status: "malformed-success", httpStatus: incoming.httpStatus, problem: { status: incoming.httpStatus, title: decision.rejection.message } };
-            } else {
-              result = { ...incoming, response: { ...incoming.response, providers: decision.page.items, nextCursor: decision.page.nextCursor } };
-              revalidation = { cursorHistory: decision.page.cursorHistory };
-            }
-          }
+          const page = acceptResourcePage(pageRead, incoming, "providers", continueWith);
+          if (!page) return developerSnapshotFromResult(incoming, evidenceSecrets);
+          const { result, revalidation } = page;
           const update = ports.analysisProviderController.completeRead(
             attempt,
             admittedCurrentAnalysisProviderScope(),
@@ -388,7 +358,7 @@ export function createDirectoryDiscoveryReadCoordinator(
           }
           return developerSnapshotFromReadUpdate(
             incoming,
-            update.rejection ?? pageRejection,
+            update.rejection ?? revalidation.rejection ?? null,
             evidenceSecrets
           );
         },
