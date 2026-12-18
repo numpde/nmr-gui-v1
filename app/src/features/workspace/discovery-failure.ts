@@ -1,8 +1,5 @@
-import type { AnalysisKindListResult } from "../../api/analysis-kind-list";
-import type { AnalysisProviderListResult } from "../../api/analysis-provider-list";
+import type { SignedReadFailure } from "../../api/signed-read-failure";
 import { readProblemSummary } from "../../api/problem-response";
-import type { JobListResult } from "../../api/job-list";
-import type { ProjectListResult } from "../../api/project-list";
 import { redactText } from "../../diagnostics/redaction";
 
 export type SignedReadFailureState =
@@ -25,13 +22,7 @@ export type DiscoveryFailure =
 
 /** Translate returned discovery failures into the redacted controller shape. */
 export function discoveryFailureFromResult(
-  result: Exclude<
-    | ProjectListResult
-    | AnalysisKindListResult
-    | AnalysisProviderListResult
-    | JobListResult,
-    { status: "success" }
-  >,
+  result: SignedReadFailure,
   secrets: readonly string[]
 ): SignedReadFailureState {
   if (result.status === "network-error" || result.status === "timeout") {
@@ -44,16 +35,10 @@ export function discoveryFailureFromResult(
       message: redactText(result.message, secrets)
     };
   }
+  const title = redactText(readProblemSummary(result), secrets);
+  // Keep the authentication failure paired with its literal 401 status.
   if (result.status === "authentication-failure") {
-    return {
-      status: result.status,
-      httpStatus: result.httpStatus,
-      title: redactText(readProblemSummary(result), secrets)
-    };
+    return { status: "authentication-failure", httpStatus: result.httpStatus, title };
   }
-  return {
-    status: result.status,
-    httpStatus: result.httpStatus,
-    title: redactText(readProblemSummary(result), secrets)
-  };
+  return { status: result.status, httpStatus: result.httpStatus, title };
 }

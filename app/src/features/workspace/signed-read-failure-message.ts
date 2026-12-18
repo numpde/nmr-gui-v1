@@ -1,19 +1,8 @@
-import type { JobAnalysisResultListResult } from "../../api/job-analysis-result-list";
-import type { JobAnalysisResultReadResult } from "../../api/job-analysis-result-read";
-import type { JobExecutionAttemptListResult } from "../../api/job-execution-attempt-list";
-import type { JobProviderSelectionReadResult } from "../../api/job-provider-selection-read";
-import type { JobReadResult } from "../../api/job-read";
+import type { SignedReadFailure, SignedReadResponseProcessingFailure } from "../../api/signed-read-failure";
 import { readProblemSummary } from "../../api/problem-response";
 import { redactText } from "../../diagnostics/redaction";
 
-export type RedactableSignedReadResult = Exclude<
-  | JobReadResult
-  | JobProviderSelectionReadResult
-  | JobExecutionAttemptListResult
-  | JobAnalysisResultListResult
-  | JobAnalysisResultReadResult,
-  { status: "success" }
->;
+export type RedactableSignedReadResult = SignedReadFailure | SignedReadResponseProcessingFailure;
 
 export function redactedReadFailureMessage(
   result: RedactableSignedReadResult,

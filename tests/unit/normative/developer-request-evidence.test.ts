@@ -33,6 +33,15 @@ const REQUEST: ReadDeveloperSnapshot = developerRequestSnapshot({
 });
 
 describe("developer request evidence", () => {
+  it.each(["response-too-large", "response-processing-failure"] as const)(
+    "keeps the signed read failure class and redacts its cursor for %s", status => {
+      const result = { status, httpStatus: 200 as const, message: "Failed at private-cursor" };
+      expect(developerSnapshotFromResult(result, ["private-cursor"])).toEqual({
+        outcome: { kind: "client", cause: status, responseStatus: 200, message: "Failed at [redacted]" }
+      });
+    }
+  );
+
   it.each(["read", "create"])(
     "retains a disclosed affected Upload in redacted diagnostic history: %s", operation => {
       const uploadRef = `upload:sha256:${"a".repeat(64)}`;
@@ -200,6 +209,9 @@ describe("developer request evidence", () => {
         nextCursor: null
       }
     };
+    expect(developerSnapshotFromReadUpdate(result, null, [])).toEqual({
+      outcome: { kind: "response", status: 200 }
+    });
     expect(developerSnapshotFromReadUpdate(
       result,
       {

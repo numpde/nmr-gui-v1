@@ -1,23 +1,12 @@
+import type { SignedReadFailure, SignedReadResponseProcessingFailure } from "../../api/signed-read-failure";
 import type { NmrSignedRequestMethod } from "../../protocol/nmr-signed-request-method";
-import type { JobUploadSetReadResult } from "../../api/job-upload-set";
 import type { SignedJsonMutationFailure } from "../../api/signed-json-mutation-failure";
-import type { UploadReadResult } from "../../api/upload-read";
-import type { UploadListResult } from "../../api/upload-list";
-import type { AnalysisKindListResult } from "../../api/analysis-kind-list";
-import type { AnalysisProviderListResult } from "../../api/analysis-provider-list";
-import type { JobAnalysisResultListResult } from "../../api/job-analysis-result-list";
 import type { JobCancellationResult } from "../../api/job-cancellation";
 import type { JobCreateResult } from "../../api/job-create";
 import type { JobDescriptionUpdateResult } from "../../api/job-description-update";
 import type { JobStateUpdateResult } from "../../api/job-state-update";
 import type { JobDeletionResult } from "../../api/job-deletion";
-import type { JobExecutionAttemptListResult } from "../../api/job-execution-attempt-list";
-import type { JobListResult } from "../../api/job-list";
-import type { JobReadResult } from "../../api/job-read";
-import type { JobProviderSelectionReadResult } from "../../api/job-provider-selection-read";
 import type { JobProviderSelectionUpdateResult } from "../../api/job-provider-selection-update";
-import type { ProjectUsageResult } from "../../api/project-usage";
-import type { ProjectListResult } from "../../api/project-list";
 import { redactHeaderPreview, redactText } from "../../diagnostics/redaction";
 import { developerSnapshotUrl } from "../../diagnostics/developer-snapshot-url";
 import {
@@ -310,20 +299,14 @@ export function developerSnapshotFromReadFailure({
   };
 }
 
+// Request history needs the HTTP status of a successful read, never its payload.
+type ReadOutcome =
+  | Readonly<{ status: "success"; httpStatus: 200 }>
+  | SignedReadFailure
+  | SignedReadResponseProcessingFailure;
+
 export function developerSnapshotFromResult(
-  result:
-    | JobUploadSetReadResult
-    | UploadReadResult
-    | UploadListResult
-    | ProjectUsageResult
-    | ProjectListResult
-    | AnalysisKindListResult
-    | AnalysisProviderListResult
-    | JobListResult
-    | JobReadResult
-    | JobProviderSelectionReadResult
-    | JobExecutionAttemptListResult
-    | JobAnalysisResultListResult,
+  result: ReadOutcome,
   secrets: readonly string[] = []
 ): Pick<DeveloperSnapshot, "outcome"> {
   if (result.status === "network-error" || result.status === "timeout") {
@@ -335,21 +318,11 @@ export function developerSnapshotFromResult(
       }
     };
   }
-  if (result.status === "response-processing-failure") {
+  if (result.status === "response-processing-failure" || result.status === "response-too-large") {
     return {
       outcome: {
         kind: "client",
-        cause: "response-processing-failure",
-        responseStatus: result.httpStatus,
-        message: redactText(result.message, secrets)
-      }
-    };
-  }
-  if (result.status === "response-too-large") {
-    return {
-      outcome: {
-        kind: "client",
-        cause: "response-too-large",
+        cause: result.status,
         responseStatus: result.httpStatus,
         message: redactText(result.message, secrets)
       }
@@ -388,19 +361,7 @@ export function developerSnapshotFromJobCreateResult(
 }
 
 export function developerSnapshotFromReadUpdate(
-  result:
-    | JobUploadSetReadResult
-    | UploadReadResult
-    | UploadListResult
-    | ProjectUsageResult
-    | ProjectListResult
-    | AnalysisKindListResult
-    | AnalysisProviderListResult
-    | JobListResult
-    | JobReadResult
-    | JobProviderSelectionReadResult
-    | JobExecutionAttemptListResult
-    | JobAnalysisResultListResult,
+  result: ReadOutcome,
   rejection: ReadRejection | null,
   secrets: readonly string[]
 ): Pick<DeveloperSnapshot, "outcome"> {

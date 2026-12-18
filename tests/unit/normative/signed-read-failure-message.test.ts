@@ -1,30 +1,38 @@
 import { describe, expect, it } from "vitest";
 
+import { discoveryFailureFromResult } from "../../../src/features/workspace/discovery-failure";
 import { redactedReadFailureMessage } from "../../../src/features/workspace/signed-read-failure-message";
 
 describe("signed read failure message policy", () => {
-  it("redacts a returned message without mutating the secret inventory", () => {
+  it.each([
+    { status: "network-error" },
+    { status: "timeout" },
+    { status: "response-too-large", httpStatus: 200 }
+  ] as const)("redacts $status without mutating the secret inventory", failure => {
     const secrets = ["secret-job"];
-    const result = {
-      status: "network-error" as const,
-      message: "secret-job could not be reached"
-    };
-
-    expect(redactedReadFailureMessage(result, secrets)).not.toContain("secret-job");
+    const result = { ...failure, message: "Cannot load secret-job" };
+    const expectedMessage = "Cannot load [redacted]";
+    expect(redactedReadFailureMessage(result, secrets)).toBe(expectedMessage);
+    expect(discoveryFailureFromResult(result, secrets)).toEqual({ ...failure, message: expectedMessage });
     expect(secrets).toEqual(["secret-job"]);
   });
 
-  it("includes the HTTP status when a Problem supplies the summary", () => {
-    const result = {
-      status: "problem" as const,
-      httpStatus: 403,
-      problem: { status: 403, title: "secret-job denied" },
-      problemSource: "problem-json" as const,
-      contractIssues: [] as const
-    };
+  it.each([
+    { status: "problem", httpStatus: 403, problemSource: "problem-json", contractIssues: ["request-id"] },
+    { status: "authentication-failure", httpStatus: 401, problemSource: "problem-json" },
+    { status: "malformed-success", httpStatus: 200 }
+  ] as const)("keeps the status and redacts the $status summary", failure => {
+    const { status, httpStatus } = failure;
+    const result = { ...failure, problem: {
+      status: httpStatus, title: "Cannot load secret-job", detail: "Check secret-job", requestId: "private-id"
+    } };
+    const expectedTitle = "Cannot load [redacted]: Check [redacted]";
+    expect(redactedReadFailureMessage(result, ["secret-job"])).toBe(`${expectedTitle} (${httpStatus})`);
+    expect(discoveryFailureFromResult(result, ["secret-job"])).toEqual({ status, httpStatus, title: expectedTitle });
+  });
 
-    const message = redactedReadFailureMessage(result, ["secret-job"]);
-    expect(message).toContain("[redacted] denied");
-    expect(message).toContain("(403)");
+  it("redacts a processing failure before showing the signed read message", () => {
+    const result = { status: "response-processing-failure", httpStatus: 200, message: "Invalid secret-job" } as const;
+    expect(redactedReadFailureMessage(result, ["secret-job"])).toBe("Invalid [redacted]");
   });
 });
