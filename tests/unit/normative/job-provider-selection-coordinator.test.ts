@@ -274,6 +274,22 @@ describe("Job-provider-selection coordinator", () => {
     expect(publish).toHaveBeenCalledOnce();
   });
 
+  it("keeps signing errors private and lets the user retry the unsent selection", async () => {
+    const test = setup();
+    vi.mocked(test.preparer.json).mockRejectedValueOnce(new Error("private signing detail"));
+    test.coordinator.confirm(preview(test.controller));
+    await vi.waitFor(() => expect(test.reportDefinitiveFailure).toHaveBeenCalledExactlyOnceWith(
+      "Provider selection could not be prepared. No request was sent."
+    ));
+    expect(test.runUpdate).not.toHaveBeenCalled();
+    expect(test.runtime.readHistory()).toEqual([]);
+    const failed = test.controller.read().workflow;
+    if (failed.status !== "preparation-failed") throw new Error("Expected preparation failure.");
+    expect(test.coordinator.applyEdit(failed)).toBe(true);
+    await vi.waitFor(() => expect(test.controller.read().workflow.status).toBe("committed"));
+    expect(test.runUpdate).toHaveBeenCalledOnce();
+  });
+
   it("preserves uncertainty and redacts a thrown update runner", async () => {
     const test = setup();
     const candidate = preview(test.controller);

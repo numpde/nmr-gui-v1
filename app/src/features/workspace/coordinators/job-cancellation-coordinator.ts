@@ -6,7 +6,7 @@ import {
 } from "../../../api/job-cancellation";
 import type { Rfc9421SignedRequest } from "../../../auth/rfc9421-signing";
 import type { ImportedSigningCredential } from "../../../auth/client-signing-credential";
-import { RequestInputError } from "../../../api/request-input-error";
+import { safeSignedActionError } from "../signed-action-error";
 import {
   developerRequestSnapshot,
   developerSnapshotFromJobCancellationResult,
@@ -454,9 +454,7 @@ function signingFailureMessages(
   error: unknown
 ): Readonly<{ initial: string; retry: string }> {
   return {
-    initial: error instanceof RequestInputError
-      ? error.message
-      : "Cancellation could not be prepared. No request was sent.",
+    initial: safeSignedActionError(error, "Cancellation could not be prepared. No request was sent."),
     retry: "The earlier cancellation remains unconfirmed; its retry could not be prepared."
   };
 }

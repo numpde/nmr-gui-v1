@@ -18,7 +18,7 @@ import {
 import type { ImportedSigningCredential } from "../../../auth/client-signing-credential";
 import type { Rfc9421SignedRequest } from "../../../auth/rfc9421-signing";
 import { redactText } from "../../../diagnostics/redaction";
-import { RequestInputError } from "../../../api/request-input-error";
+import { safeSignedActionError } from "../signed-action-error";
 import {
   developerRequestSnapshot,
   developerSnapshotFromResult,
@@ -337,7 +337,7 @@ export function createJobProviderSelectionCoordinator(
       fail: (phase, error) => {
         controller.recordRead(reading, {
           message: phase === "preparation"
-            ? safePreparationFailure(error, READ_PREPARATION_FAILURE)
+            ? safeSignedActionError(error, READ_PREPARATION_FAILURE)
             : READ_PORT_FAILURE
         });
       }
@@ -393,7 +393,7 @@ export function createJobProviderSelectionCoordinator(
         if (!signedRequests.isCurrentUpdate(request)) return;
         const failed = controller.recordPreparationFailure(
           preparing,
-          safePreparationFailure(error, UPDATE_PREPARATION_FAILURE)
+          safeSignedActionError(error, UPDATE_PREPARATION_FAILURE)
         );
         if (failed?.status === "preparation-failed") {
           ports.reportDefinitiveFailure(failed.message);
@@ -525,10 +525,6 @@ export function createJobProviderSelectionCoordinator(
     applyEdit,
     discardEdit
   });
-}
-
-function safePreparationFailure(error: unknown, fallback: string): string {
-  return error instanceof RequestInputError ? error.message : fallback;
 }
 
 function updateSettlement(

@@ -1,6 +1,6 @@
 import type { ApiClient } from "../../../api/client";
 import type { AutomaticEffectChain } from "../automatic-effect-chain";
-import { RequestInputError } from "../../../api/request-input-error";
+import { safeSignedActionError } from "../signed-action-error";
 import type {
   JobReadResult,
   SignedJobReadRequest
@@ -197,7 +197,7 @@ export function createSelectedJobReadCoordinator(
         const settled = controller.recordDetailFailure(
           attempt,
           phase === "preparation"
-            ? safePreparationFailure(error)
+            ? safeSignedActionError(error, "Job details could not be signed.")
             : "Job details could not be loaded."
         );
         if (settled === undefined) {
@@ -208,10 +208,4 @@ export function createSelectedJobReadCoordinator(
   }
 
   return Object.freeze({ readExact, refreshTarget });
-}
-
-function safePreparationFailure(error: unknown): string {
-  return error instanceof RequestInputError
-    ? error.message
-    : "Job details could not be signed.";
 }

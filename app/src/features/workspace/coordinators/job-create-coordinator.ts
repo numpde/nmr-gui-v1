@@ -205,6 +205,7 @@ type SigningMode =
   | Readonly<{ kind: "initial"; scope: ProjectRequestScope }>
   | Readonly<{ kind: "retry" }>;
 
+const PREPARATION_FAILURE = "Job creation could not be prepared. No request was sent.";
 const PORT_FAILURE_MESSAGE =
   "The API may have received the submission, but no outcome was received. The Job may have been created. Retry the same submission.";
 const PORT_FAILURE_EVIDENCE =
@@ -436,7 +437,7 @@ export function createJobCreateCoordinator(
         if (!signedRequests.isCurrent(request)) return;
         recordDefinitiveSigningFailure(
           signing,
-          safeJobCreateActionError(error)
+          safeSignedActionError(error, PREPARATION_FAILURE)
         );
         return;
       }
@@ -659,15 +660,10 @@ export function createJobCreateCoordinator(
   });
 }
 
-function safeJobCreateActionError(error: unknown): string {
-  if (error instanceof RequestInputError) return error.message;
-  return "Job creation could not be prepared. No request was sent.";
-}
-
 function safeJobCreatePreparationIssue(
   error: unknown
 ): JobCreateEditingIssue {
-  const message = safeJobCreateActionError(error);
+  const message = safeSignedActionError(error, PREPARATION_FAILURE);
   if (!(error instanceof RequestInputError)) {
     return { kind: "operation", message };
   }

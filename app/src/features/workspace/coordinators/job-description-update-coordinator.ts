@@ -13,7 +13,7 @@ import {
 import type { JobSnapshot } from "../../../api/job-snapshot";
 import type { Rfc9421SignedRequest } from "../../../auth/rfc9421-signing";
 import { problemSummary } from "../../../api/problem-response";
-import { RequestInputError } from "../../../api/request-input-error";
+import { safeSignedActionError } from "../signed-action-error";
 import type { ImportedSigningCredential } from "../../../auth/client-signing-credential";
 import { redactText } from "../../../diagnostics/redaction";
 import {
@@ -263,7 +263,7 @@ export function createJobDescriptionUpdateCoordinator(
         if (!signedRequests.isCurrent(request)) return;
         const failure = controller.recordPreparationFailure(
           preparing,
-          safePreparationFailure(error)
+          safeSignedActionError(error, "Description update could not be prepared. No request was sent.")
         );
         if (failure === undefined) {
           throw new Error(
@@ -429,10 +429,4 @@ function settlementEvidence(
     };
   }
   return { kind: "unconfirmed", message: result.message };
-}
-
-function safePreparationFailure(error: unknown): string {
-  return error instanceof RequestInputError
-    ? error.message
-    : "Description update could not be prepared. No request was sent.";
 }
