@@ -1,19 +1,16 @@
-import { InformationTooltip } from "./InformationTooltip";
+import { InformationButton } from "./InformationButton";
 import { providerDescriptionLink } from "./provider-description-link";
 
 export function ProviderInfo({
   description,
-  label,
-  tooltipId
+  label
 }: Readonly<{
   description: string;
   label: string;
-  tooltipId: string;
 }>) {
-  return <InformationTooltip
+  return <InformationButton
     description={description}
     href={providerDescriptionLink(description)}
     label={label}
-    tooltipId={tooltipId}
   />;
 }

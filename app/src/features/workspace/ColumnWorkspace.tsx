@@ -58,7 +58,7 @@ import {
 } from "./analysis-result-state";
 import { ColumnCredential } from "./ColumnCredential";
 import { NotificationQueue } from "../../ui/NotificationQueue";
-import { ReferenceNotificationContext } from "../../ui/use-notification-queue";
+import { HelpNotificationContext, ReferenceNotificationContext } from "../../ui/use-notification-queue";
 import { ColumnExecutionAttempt } from "./ColumnExecutionAttempt";
 import {
   ColumnJobDetails,
@@ -116,7 +116,7 @@ import { jobCreateHasUserDraft } from "./job-create-workflow";
 import type { DescriptionDrafts } from "./use-description-draft";
 import type { WorkspaceCommands, WorkspaceViewProps } from "./workspace-view";
 import { FeatureErrorBoundary } from "../../ui/FeatureErrorBoundary";
-import { InformationTooltip } from "./InformationTooltip";
+import { InformationButton } from "./InformationButton";
 import { WorkspaceColumnWidthControl } from "./WorkspaceColumnWidthControl";
 import { WorkspaceColumnNavigationControl } from "./WorkspaceColumnNavigationControl";
 import { ProgressiveText } from "./ProgressiveText";
@@ -472,6 +472,7 @@ export const ColumnWorkspaceView = forwardRef<
 
   return (
     <ReferenceNotificationContext.Provider value={commands.notifications.showReference}>
+    <HelpNotificationContext.Provider value={commands.notifications.showHelp}>
       <FeatureErrorBoundary label="Display preferences">
       <PreferenceControlDock apiOrigin={snapshot.apiOrigin} welcome={snapshot.welcome}>
         {preferenceScope === null ? null : (
@@ -556,6 +557,7 @@ export const ColumnWorkspaceView = forwardRef<
         dismiss={id => updateNotice.queue.some(item => item.id === id) ? updateNotice.dismiss() : commands.notifications.dismiss(id)}
       />
       </FeatureErrorBoundary>
+    </HelpNotificationContext.Provider>
     </ReferenceNotificationContext.Provider>
   );
 });
@@ -1036,8 +1038,7 @@ function ColumnWorkspaceControls({
               heading={<span className="column-provider-card__heading">
                 <strong>{card.label}</strong>
                 {card.provider === undefined ? null : <ProviderInfo
-                  description={card.provider.providerDescription} label={card.label}
-                  tooltipId={`provider-about-${card.providerRef}`} />}
+                  description={card.provider.providerDescription} label={card.label} />}
               </span>}
             >
               {membership => <>
@@ -1453,7 +1454,6 @@ function WorkspaceColumn({
 }>) {
   const { description, title } = WORKSPACE_COLUMN_DEFINITIONS[id];
   const headingId = `column-${id}`;
-  const tooltipId = `${headingId}-about`;
   return (
     <section
       className="column-workspace__column"
@@ -1467,11 +1467,7 @@ function WorkspaceColumn({
       >
         <div className="column-workspace__heading">
           <h2 id={headingId}>{title}</h2>
-          <InformationTooltip
-            description={description}
-            label={title}
-            tooltipId={tooltipId}
-          />
+          <InformationButton description={description} label={title} />
         </div>
         {filter === undefined ? null : <div className="column-workspace__filter">{filter}</div>}
         {actions === undefined ? null : (

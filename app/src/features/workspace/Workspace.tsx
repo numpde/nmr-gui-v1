@@ -1974,6 +1974,7 @@ export function Workspace({
     notifications: {
       reportIssue: (message) => enqueueOutcomeNotification({ message, tone: "error" }),
       showReference: notificationQueue.showReference,
+      showHelp: notificationQueue.showHelp,
       dismiss: notificationQueue.dismiss
     },
     identity: {

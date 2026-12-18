@@ -8,7 +8,7 @@ import { FeatureErrorBoundary } from "../../ui/FeatureErrorBoundary";
 import { IdentityColorKeyControl } from "../../ui/IdentityColorKeyControl";
 import { useGuiUpdateNotice } from "../../ui/GuiUpdateNotice";
 import { NotificationQueue } from "../../ui/NotificationQueue";
-import { ReferenceNotificationContext, useNotificationQueue } from "../../ui/use-notification-queue";
+import { HelpNotificationContext, ReferenceNotificationContext, useNotificationQueue } from "../../ui/use-notification-queue";
 import { PreferenceControlDock } from "../../ui/PreferenceControlDock";
 import { StatusMark } from "../../ui/StatusDisplay";
 import {
@@ -139,6 +139,7 @@ export function ResultViewer({
 
   return (
     <ReferenceNotificationContext.Provider value={notifications.showReference}>
+    <HelpNotificationContext.Provider value={notifications.showHelp}>
       <NotificationQueue queue={[...notifications.queue, ...updateNotice.queue]}
         dismiss={id => updateNotice.queue.some(item => item.id === id) ? updateNotice.dismiss() : notifications.dismiss(id)}
         restorePageFocus={() => document.querySelector<HTMLElement>("main")?.focus()} />
@@ -200,6 +201,7 @@ export function ResultViewer({
         </>
       )}
       </main>
+    </HelpNotificationContext.Provider>
     </ReferenceNotificationContext.Provider>
   );
 }

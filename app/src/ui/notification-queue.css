@@ -56,13 +56,31 @@
   border-inline-start: 0.25rem solid var(--color-text-emphasis);
 }
 
-.workspace-notification[data-kind="reference"] {
+.workspace-notification[data-kind="reference"],
+.workspace-notification[data-kind="help"] {
   align-items: start;
 }
 
-.workspace-notification[data-kind="reference"] > .symbol-button {
+.workspace-notification[data-kind="reference"] > .symbol-button,
+.workspace-notification[data-kind="help"] > .symbol-button {
   grid-column: 2;
   grid-row: 1;
+}
+
+.workspace-notification[data-kind="help"]:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
+
+.workspace-notification-help {
+  grid-column: 1 / -1;
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.workspace-notification-help-link {
+  grid-column: 1 / -1;
+  justify-self: start;
 }
 
 .workspace-notification-reference {

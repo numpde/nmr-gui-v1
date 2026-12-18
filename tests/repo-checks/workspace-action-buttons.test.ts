@@ -6,7 +6,6 @@ import { allFiles } from "./source-files";
 
 // These owners render content choices or specialized input/presentation primitives.
 // Commands use SymbolButton; chevron disclosures use DisclosureButton.
-const informationTooltipOwner = "features/workspace/InformationTooltip.tsx:InformationTooltip";
 const nativeOwners = new Map([
   ["ui/AdmittedButton.tsx:AdmittedButton", "admission primitive"],
   ["ui/DisclosureButton.tsx:DisclosureButton", "unboxed content disclosure"],
@@ -17,7 +16,7 @@ const nativeOwners = new Map([
   ["ui/PreferenceControlDock.tsx:PreferenceControlDock", "About dialog trigger"],
   ["features/workspace/WorkspaceColumnNavigationControl.tsx:WorkspaceColumnNavigationControl", "navigation preference"],
   ["features/workspace/InteractiveCard.tsx:InteractiveCard", "card activation hit area"],
-  [informationTooltipOwner, "inline information popover"],
+  ["features/workspace/InformationButton.tsx:InformationButton", "inline information inspection control"],
   ["features/workspace/result-presentation/ResultPresentation.tsx:ResultPreview", "result representation tabs"],
   ["features/workspace/result-presentation/SmilesBrowserTools.tsx:SmilesCandidateOccurrence", "molecule content choice"]
 ]);
@@ -146,12 +145,7 @@ function violations(source: string, file: string, counts?: Map<string, number>):
       if (tag === "button") {
         if (nativeOwners.has(identity)) counts?.set(identity, (counts.get(identity) ?? 0) + 1);
         if (!nativeOwners.has(identity)) report("Use SymbolButton for workspace actions; native buttons belong to reviewed primitives.");
-        if (identity === informationTooltipOwner) {
-          if (!nonemptyDeclaration(finalAttribute(node, "aria-label")) ||
-              !nonemptyDeclaration(finalAttribute(node, "aria-describedby"))) {
-            report("Information controls must declare an accessible name and their descriptive tooltip after spreads.");
-          }
-        } else if (identity !== "ui/AdmittedButton.tsx:AdmittedButton" && !nonemptyDeclaration(finalAttribute(node, "title"))) {
+        if (identity !== "ui/AdmittedButton.tsx:AdmittedButton" && !nonemptyDeclaration(finalAttribute(node, "title"))) {
           report("Declare a nonempty tooltip after spreads on this native control.");
         }
         if (identity === "ui/DisclosureButton.tsx:DisclosureButton" && ts.isJsxOpeningElement(node) && containsWordLabel(node.parent)) {
@@ -213,19 +207,6 @@ describe("workspace action presentation policy", () => {
     expect(violations('function ResultPreview() { return <button title="Save">Save</button>; }', file)).not.toEqual([]);
     expect(violations('function ResultPreview() { return <button role="tab" title="Text">Text</button>; }', file)).toEqual([]);
     expect(violations('function Other() { return <button title="Save">Save</button>; }', file)).not.toEqual([]);
-  });
-
-  it("requires named custom help only in its shared information primitive", () => {
-    const file = "features/workspace/InformationTooltip.tsx";
-    const attributes = ['aria-label="About Projects"', 'aria-describedby="projects-help"'];
-    const source = `function InformationTooltip() { return <button ${attributes.join(" ")}><svg /></button>; }`;
-    expect(violations(source, file)).toEqual([]);
-    for (const attribute of attributes) {
-      expect(violations(source.replace(attribute, ""), file)).not.toEqual([]);
-      expect(violations(source.replace(attribute, attribute.replace(/=".*"/, '=" "')), file)).not.toEqual([]);
-    }
-    expect(violations(source.replace("function InformationTooltip", "function Other"), file)).not.toEqual([]);
-    expect(violations(source, "features/workspace/Example.tsx")).not.toEqual([]);
   });
 
   it("permits content disclosures only through the shared semantic primitive", () => {

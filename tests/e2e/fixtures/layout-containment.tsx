@@ -1,6 +1,8 @@
 import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
-import { InformationTooltip } from "/src/features/workspace/InformationTooltip";
+import { InformationButton } from "/src/features/workspace/InformationButton";
+import { NotificationQueue } from "/src/ui/NotificationQueue";
+import { HelpNotificationContext, useNotificationQueue } from "/src/ui/use-notification-queue";
 import { ProviderInfo } from "/src/features/workspace/ProviderInfo";
 import { ColumnStateIndicator, ColumnStateSymbol } from "/src/features/workspace/ColumnStateIndicator";
 import { CopyValueButton } from "/src/ui/CopyValueButton";
@@ -44,49 +46,34 @@ function resetFixture() {
   return fixtureRoot;
 }
 
-export function showTooltip(placement: string, description: string, linked: boolean) {
+export function showHelp(description: string, linked = false) {
   const root = resetFixture();
-  const bottom = placement === "bottom-right";
-  flushSync(() => root.render(<>
-    <div style={{ position: "fixed", width: "80px", height: "40px", overflow: "hidden",
-      ...(bottom ? { bottom: "8px", right: "8px" } : { top: "8px", left: "8px" }) }}>
-      <div style={{ position: "relative", display: "flex", alignItems: "center" }}>
-        Help
-        {linked
-          ? <ProviderInfo description={description} label="Fixture" tooltipId="fixture-help" />
-          : <InformationTooltip description={description} label="Fixture" tooltipId="fixture-help" />}
-      </div>
-    </div>
-    <button style={{ position: "fixed", right: "8px", top: "8px" }}>Outside</button>
-  </>));
+  flushSync(() => root.render(<HelpFixture description={description} linked={linked} />));
 }
 
-export function showMovingHelp() {
-  const root = resetFixture();
-  flushSync(() => root.render(<div aria-label="Help scrollport"
-    style={{ position: "fixed", inset: "8px", overflow: "auto" }}>
-    <div style={{ height: "180px" }} />
-    <InformationTooltip label="Moving fixture" tooltipId="fixture-help"
-      description={"Long explanatory help must remain readable and scrollable. ".repeat(40)} />
-    <div style={{ height: "700px" }} />
-  </div>));
-}
-
-export function showNestedHelp(direction: "ltr" | "rtl", linked: boolean) {
-  const root = resetFixture();
-  const description = "See https://api.example.test/help. " +
-    "Long explanatory help must remain readable and scrollable. ".repeat(40);
-  flushSync(() => root.render(<div aria-label="Help scrollport"
-    style={{ position: "fixed", left: "120px", top: "60px", width: "400px", height: "280px",
-      overflow: "auto", direction: "ltr" }}>
-    <div style={{ position: "relative", width: "1000px", height: "900px" }}>
-      <div dir={direction} style={{ position: "absolute", top: "100px", left: direction === "rtl" ? "360px" : "180px" }}>
-        {linked
-          ? <ProviderInfo description={description} label="Moving fixture" tooltipId="fixture-help" />
-          : <InformationTooltip description={description} label="Moving fixture" tooltipId="fixture-help" />}
+function HelpFixture({ description, linked }: { description: string; linked: boolean }) {
+  const notices = useNotificationQueue();
+  return <HelpNotificationContext.Provider value={notices.showHelp}>
+    <main tabIndex={-1}>
+      <div aria-label="Help scrollport"
+        style={{ position: "fixed", top: "8px", left: "8px", width: "140px", height: "80px", overflow: "auto" }}>
+        <div style={{ width: "800px", height: "600px" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+            Help
+            {linked
+              ? <ProviderInfo description={description} label="Fixture" />
+              : <InformationButton description={description} label="Fixture" />}
+          </div>
+        </div>
       </div>
-    </div>
-  </div>));
+      <div style={{ position: "fixed", left: "8px", top: "104px" }}>
+        <InformationButton label="Second fixture" description="Another explanation." />
+      </div>
+      <button style={{ position: "fixed", right: "8px", top: "8px" }}>Outside</button>
+    </main>
+    <NotificationQueue queue={notices.queue} dismiss={notices.dismiss}
+      restorePageFocus={() => document.querySelector<HTMLElement>("main")?.focus()} />
+  </HelpNotificationContext.Provider>;
 }
 
 export function showStateLabels(kind: "empty" | "loading" | "unknown") {
